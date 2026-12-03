@@ -156,8 +156,12 @@ fn discover_files(
                 }
             }
 
-            // Collect files for processing
-            if path.is_file()
+            // Collect files for processing. Use the walker's file type rather than
+            // `path.is_file()`: the latter follows symlinks, so a link to a file
+            // outside the root would be read even without `follow_symlinks`.
+            if entry
+                .file_type()
+                .is_some_and(|file_type| file_type.is_file())
                 && entry_match
                 && let Ok(metadata) = entry.metadata()
             {
