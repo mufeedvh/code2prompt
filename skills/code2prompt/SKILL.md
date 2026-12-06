@@ -144,6 +144,6 @@ path; it does not offer a symbol-query or line-range CLI selector.
   configuration was loaded. The CLI reads `.c2pconfig` from the working directory,
   then falls back to the platform's user configuration directory. Supplying any
   CLI include/exclude patterns replaces both configured pattern lists; a configured
-  `path` can override the positional directory.
+  `path` is used only when no positional directory is given.
 
 See the [CLI guide](https://code2prompt.dev/docs/how_to/cli/) for more options.
