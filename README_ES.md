@@ -194,35 +194,35 @@ code2prompt path/to/codebase --no-codeblock
 
 `code2prompt` viene con un conjunto de plantillas integradas para casos de uso comunes. Puedes encontrarlas en el directorio [`templates`](templates).
 
-### [`document-the-code.hbs`](templates/document-the-code.hbs)
+### [`document-the-code.hbs`](crates/code2prompt-core/templates/document-the-code.hbs)
 
 Usa esta plantilla para generar prompts para documentar el código. Añadirá comentarios de documentación a todas las funciones, métodos, clases y módulos públicos en la base de código.
 
-### [`find-security-vulnerabilities.hbs`](templates/find-security-vulnerabilities.hbs)
+### [`find-security-vulnerabilities.hbs`](crates/code2prompt-core/templates/find-security-vulnerabilities.hbs)
 
 Usa esta plantilla para generar prompts para encontrar posibles vulnerabilidades de seguridad en la base de código. Buscará problemas de seguridad comunes y proporcionará recomendaciones sobre cómo solucionarlos o mitigarlos.
 
-### [`clean-up-code.hbs`](templates/clean-up-code.hbs)
+### [`clean-up-code.hbs`](crates/code2prompt-core/templates/clean-up-code.hbs)
 
 Usa esta plantilla para generar prompts para limpiar y mejorar la calidad del código. Buscará oportunidades para mejorar la legibilidad, adherencia a las mejores prácticas, eficiencia, manejo de errores, y más.
 
-### [`fix-bugs.hbs`](templates/fix-bugs.hbs)
+### [`fix-bugs.hbs`](crates/code2prompt-core/templates/fix-bugs.hbs)
 
 Usa esta plantilla para generar prompts para corregir errores en la base de código. Ayudará a diagnosticar problemas, proporcionar sugerencias de corrección y actualizar el código con las correcciones propuestas.
 
-### [`write-github-pull-request.hbs`](templates/write-github-pull-request.hbs)
+### [`write-github-pull-request.hbs`](crates/code2prompt-core/templates/write-github-pull-request.hbs)
 
 Usa esta plantilla para crear una descripción de Pull Request de GitHub en markdown comparando el git diff y el git log de dos ramas.
 
-### [`write-github-readme.hbs`](templates/write-github-readme.hbs)
+### [`write-github-readme.hbs`](crates/code2prompt-core/templates/write-github-readme.hbs)
 
 Usa esta plantilla para generar un archivo README de alta calidad para el proyecto, adecuado para alojar en GitHub. Analizará la base de código para entender su propósito y funcionalidad, y generará el contenido del README en formato Markdown.
 
-### [`write-git-commit.hbs`](templates/write-git-commit.hbs)
+### [`write-git-commit.hbs`](crates/code2prompt-core/templates/write-git-commit.hbs)
 
 Usa esta plantilla para generar commits de git a partir de los archivos en estado staged en tu directorio git. Analizará la base de código para entender su propósito y funcionalidad, y generará el contenido del mensaje de commit de git en formato Markdown.
 
-### [`improve-performance.hbs`](templates/improve-performance.hbs)
+### [`improve-performance.hbs`](crates/code2prompt-core/templates/improve-performance.hbs)
 
 Usa esta plantilla para generar prompts para mejorar el rendimiento de la base de código. Buscará oportunidades de optimización, proporcionará sugerencias específicas y actualizará el código con los cambios.
 
