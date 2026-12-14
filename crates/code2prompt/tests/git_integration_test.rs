@@ -74,7 +74,13 @@ fn test_gitignore_patterns(
     let gitignore_path = env.dir.path().join(".gitignore");
     std::fs::write(&gitignore_path, pattern).expect("Failed to write gitignore");
 
+    // HOME is pointed at an empty dir so the developer's global ignore file
+    // (core.excludesFile) cannot match these patterns. Otherwise `--no-ignore`
+    // would still drop a file such as `*.log` that the global file lists.
+    let home = tempfile::tempdir().unwrap();
+
     let mut cmd = env.command();
+    cmd.env("HOME", home.path()).env_remove("XDG_CONFIG_HOME");
     cmd.assert().success();
 
     let output = env.read_output();
@@ -89,7 +95,11 @@ fn test_gitignore_patterns(
 
     // Test with --no-ignore
     let mut cmd_no_ignore = env.command();
-    cmd_no_ignore.arg("--no-ignore").assert().success();
+    cmd_no_ignore
+        .env("HOME", home.path())
+        .env_remove("XDG_CONFIG_HOME")
+        .arg("--no-ignore");
+    cmd_no_ignore.assert().success();
 
     let output_no_ignore = env.read_output();
     assert!(
