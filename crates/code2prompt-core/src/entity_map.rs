@@ -256,7 +256,8 @@ const MAX_HEADER_EXTRA_LINES: usize = 24;
 /// end the header on its own word `main`. From the naming line the header keeps
 /// extending while `(` and `[` opened in the header are still unclosed, so a
 /// multi-line parameter list and its return type stay together. It never runs
-/// past `end_line` or `MAX_HEADER_EXTRA_LINES` lines past the naming line.
+/// past `end_line` or `MAX_HEADER_EXTRA_LINES` lines past the naming line, and
+/// it stops at a line that opens a body (see `opens_body`).
 /// Falls back to the start line when no naming line is found, which never pulls
 /// body lines into the header.
 fn header_last_line(lines: &[&str], e: &EntitySummary) -> usize {
@@ -270,11 +271,21 @@ fn header_last_line(lines: &[&str], e: &EntitySummary) -> usize {
         .sum();
     let limit = end.min(named + MAX_HEADER_EXTRA_LINES);
     let mut last = named;
-    while open > 0 && last < limit {
+    while open > 0 && last < limit && !opens_body(lines[last - 1]) {
         last += 1;
         open += bracket_balance(lines[last - 1]);
     }
     last
+}
+
+/// Whether a header line ends by opening a body, `=> {` or `) {`. A `(` left
+/// open by such a line belongs to a call whose callback is the body, as in
+/// `it("works", () => {`, so the header must not run on through the body.
+/// `({` and `, {` are not matched: those open an object pattern or literal
+/// inside the parameter list.
+fn opens_body(line: &str) -> bool {
+    let t = line.trim_end();
+    t.ends_with("=> {") || t.ends_with(") {")
 }
 
 /// Opened minus closed `(` and `[` on one line. Characters inside a
@@ -528,6 +539,34 @@ mod compress_tests {
         let src = "def f(a=\"(\",\n    b=2,\n):\n    pass\n";
         let got = compress_to_signatures(src, &[entity("f", 1, 4)]).unwrap();
         assert_eq!(texts(&got), vec!["def f(a=\"(\",", "b=2,", "):", "    …"]);
+    }
+
+    #[test]
+    fn callback_body_opened_inside_a_call_ends_the_header() {
+        // `describe("suite", () => {` leaves its `(` open, but the `{` starts a
+        // body. The header must stop there rather than run through the body.
+        let src = "describe(\"suite\", () => {\n    it(\"works\", () => {\n        run();\n    });\n});\n";
+        let ents = vec![entity("describe", 1, 5), entity("works", 2, 4)];
+        let got = compress_to_signatures(src, &ents).unwrap();
+        assert_eq!(
+            texts(&got),
+            vec![
+                "describe(\"suite\", () => {",
+                "    it(\"works\", () => {",
+                "        …",
+            ]
+        );
+    }
+
+    #[test]
+    fn destructured_parameter_still_keeps_its_closing_line() {
+        // `({` opens an object pattern inside the parameter list, not a body.
+        let src = "function f({\n  a,\n  b,\n}: Props): void {\n  return;\n}\n";
+        let got = compress_to_signatures(src, &[entity("f", 1, 6)]).unwrap();
+        assert_eq!(
+            texts(&got),
+            vec!["function f({", "a,", "b,", "}: Props): void {", "    …"]
+        );
     }
 
     #[test]
