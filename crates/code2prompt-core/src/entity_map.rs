@@ -250,10 +250,18 @@ pub fn compress_to_signatures(
 /// parameter list is unusually long or a count goes wrong.
 const MAX_HEADER_EXTRA_LINES: usize = 24;
 
+/// Most lines past the entity start searched for its naming line. Bounds the
+/// scan so a long annotation block cannot pull in unrelated code.
+const MAX_DECLARATION_SEARCH_LINES: usize = 64;
+
 /// The last line of an entity's header. Finds the naming line: the first
-/// non-annotation line at or after the entity start, when it names the entity.
-/// Annotations (`#[..]`, `@..`, `//`) are skipped, so `#[tokio::main]` does not
-/// end the header on its own word `main`. From the naming line the header keeps
+/// non-annotation line, within `MAX_DECLARATION_SEARCH_LINES` of the entity
+/// start and `end_line`, that names the entity as a whole word. Annotations
+/// (`#[..]`, `@..`, `//`) are skipped, so `#[tokio::main]` does not end the
+/// header on its own word `main`, and a line inside a multi-line attribute
+/// (`#[pyo3(signature = (` then `path,`) is passed over when it does not name
+/// the entity. The header still starts at the entity's first line, so
+/// attributes stay with the declaration. From the naming line the header keeps
 /// extending while `(` and `[` opened in the header are still unclosed, so a
 /// multi-line parameter list and its return type stay together. It never runs
 /// past `end_line` or `MAX_HEADER_EXTRA_LINES` lines past the naming line, and
@@ -262,8 +270,10 @@ const MAX_HEADER_EXTRA_LINES: usize = 24;
 /// body lines into the header.
 fn header_last_line(lines: &[&str], e: &EntitySummary) -> usize {
     let end = e.end_line.min(lines.len());
-    let decl = (e.start_line..=end).find(|&l| !is_annotation(lines[l - 1]));
-    let Some(named) = decl.filter(|&l| contains_word(lines[l - 1], &e.name)) else {
+    let search_end = end.min(e.start_line + MAX_DECLARATION_SEARCH_LINES);
+    let named = (e.start_line..=search_end)
+        .find(|&l| !is_annotation(lines[l - 1]) && contains_word(lines[l - 1], &e.name));
+    let Some(named) = named else {
         return e.start_line;
     };
     let mut open: i64 = (e.start_line..=named)
@@ -455,6 +465,31 @@ mod compress_tests {
         assert_eq!(
             texts(&got),
             vec!["#[tokio::main]", "async fn main() {", "    …"]
+        );
+    }
+
+    #[test]
+    fn declaration_after_multiline_attribute_keeps_its_signature() {
+        // pyo3's `#[pyo3(signature = (` spans lines; its inner `path,` does not
+        // name the entity, so the declaration is the first later line that does.
+        let src = "#[new]\n#[pyo3(signature = (\n    path,\n    *,\n    include_patterns=None,\n))]\n#[allow(clippy::too_many_arguments)]\nfn new(\n    path: PathBuf,\n    include_patterns: Option<Vec<String>>,\n) -> PyResult<Self> {\n    todo!()\n}\n";
+        let got = compress_to_signatures(src, &[entity("new", 1, 13)]).unwrap();
+        assert_eq!(
+            texts(&got),
+            vec![
+                "#[new]",
+                "#[pyo3(signature = (",
+                "path,",
+                "*,",
+                "include_patterns=None,",
+                "))]",
+                "#[allow(clippy::too_many_arguments)]",
+                "fn new(",
+                "path: PathBuf,",
+                "include_patterns: Option<Vec<String>>,",
+                ") -> PyResult<Self> {",
+                "    …",
+            ]
         );
     }
 
