@@ -144,7 +144,8 @@ pub struct CompressedLine {
 struct Header {
     /// First source line of the entity (may be a decorator or attribute).
     start: usize,
-    /// Last source line of the header, i.e. the line naming the entity.
+    /// Last source line of the header: the line naming the entity, extended over
+    /// any parameter list that is still open there.
     last: usize,
     /// Last source line of the entity.
     end: usize,
@@ -153,9 +154,10 @@ struct Header {
 
 /// Reduces a file to the header lines of its entities, in source order.
 ///
-/// A header runs from the entity's first line through the first line that names
-/// it, so `@property` / `def total(self):` and `#[derive(..)]` / `pub struct X`
-/// are kept together. Headers are indented by nesting, derived from line-range
+/// A header runs from the entity's first line through the line that names it,
+/// plus any following lines that close a parameter list opened there, so
+/// `@property` / `def total(self):` and `#[derive(..)]` / `pub struct X` stay
+/// together, and a multi-line `fn parse(` keeps its parameters and return type. Headers are indented by nesting, derived from line-range
 /// containment, so a method sits under the class that holds it. Any run of
 /// non-blank source lines not emitted (bodies, imports, top-level statements)
 /// becomes one `…` marker, indented one level below the innermost entity that
@@ -244,17 +246,63 @@ pub fn compress_to_signatures(
     Some(out)
 }
 
-/// The last line of an entity's header: the first non-annotation line at or after
-/// the entity start, when it names the entity. Annotations (`#[..]`, `@..`, `//`)
-/// are skipped, so `#[tokio::main]` does not end the header on its own word `main`.
-/// Falls back to the start line, which never pulls body lines into the header.
+/// Most lines a header may run past its naming line. Bounds the damage when a
+/// parameter list is unusually long or a count goes wrong.
+const MAX_HEADER_EXTRA_LINES: usize = 24;
+
+/// The last line of an entity's header. Finds the naming line: the first
+/// non-annotation line at or after the entity start, when it names the entity.
+/// Annotations (`#[..]`, `@..`, `//`) are skipped, so `#[tokio::main]` does not
+/// end the header on its own word `main`. From the naming line the header keeps
+/// extending while `(` and `[` opened in the header are still unclosed, so a
+/// multi-line parameter list and its return type stay together. It never runs
+/// past `end_line` or `MAX_HEADER_EXTRA_LINES` lines past the naming line.
+/// Falls back to the start line when no naming line is found, which never pulls
+/// body lines into the header.
 fn header_last_line(lines: &[&str], e: &EntitySummary) -> usize {
     let end = e.end_line.min(lines.len());
     let decl = (e.start_line..=end).find(|&l| !is_annotation(lines[l - 1]));
-    match decl {
-        Some(l) if contains_word(lines[l - 1], &e.name) => l,
-        _ => e.start_line,
+    let Some(named) = decl.filter(|&l| contains_word(lines[l - 1], &e.name)) else {
+        return e.start_line;
+    };
+    let mut open: i64 = (e.start_line..=named)
+        .map(|l| bracket_balance(lines[l - 1]))
+        .sum();
+    let limit = end.min(named + MAX_HEADER_EXTRA_LINES);
+    let mut last = named;
+    while open > 0 && last < limit {
+        last += 1;
+        open += bracket_balance(lines[last - 1]);
     }
+    last
+}
+
+/// Opened minus closed `(` and `[` on one line. Characters inside a
+/// double-quoted string literal are skipped. Single quotes are not treated as
+/// strings, because in Rust they are lifetimes (`<'a>`), and skipping from one
+/// would hide the parentheses after it. Brackets `{}` and `<>` are not counted.
+fn bracket_balance(line: &str) -> i64 {
+    let mut balance = 0i64;
+    let mut in_string = false;
+    let mut escaped = false;
+    for c in line.chars() {
+        if in_string {
+            match (escaped, c) {
+                (true, _) => escaped = false,
+                (false, '\\') => escaped = true,
+                (false, '"') => in_string = false,
+                _ => {}
+            }
+            continue;
+        }
+        match c {
+            '"' => in_string = true,
+            '(' | '[' => balance += 1,
+            ')' | ']' => balance -= 1,
+            _ => {}
+        }
+    }
+    balance
 }
 
 fn is_annotation(line: &str) -> bool {
@@ -404,6 +452,92 @@ mod compress_tests {
         assert!(contains_word("pub fn new(x: i32)", "new"));
         assert!(!contains_word("pub fn renew(x: i32)", "new"));
         assert!(!contains_word("pub fn news()", "new"));
+    }
+
+    #[test]
+    fn rust_multiline_params_keep_return_type() {
+        let src = "pub fn parse(\n    input: &str,\n    opts: Options,\n) -> Result<Ast> {\n    todo!()\n}\n";
+        let got = compress_to_signatures(src, &[entity("parse", 1, 6)]).unwrap();
+        assert_eq!(
+            texts(&got),
+            vec![
+                "pub fn parse(",
+                "input: &str,",
+                "opts: Options,",
+                ") -> Result<Ast> {",
+                "    …",
+            ]
+        );
+    }
+
+    #[test]
+    fn python_multiline_def_keeps_closing_colon() {
+        let src = "def f(\n    a,\n    b,\n):\n    return a + b\n";
+        let got = compress_to_signatures(src, &[entity("f", 1, 5)]).unwrap();
+        assert_eq!(texts(&got), vec!["def f(", "a,", "b,", "):", "    …"]);
+    }
+
+    #[test]
+    fn typescript_multiline_function_keeps_return_type() {
+        let src = "function f(\n  a: string,\n  b: number\n): void {\n  return;\n}\n";
+        let got = compress_to_signatures(src, &[entity("f", 1, 6)]).unwrap();
+        assert_eq!(
+            texts(&got),
+            vec![
+                "function f(",
+                "a: string,",
+                "b: number",
+                "): void {",
+                "    …"
+            ]
+        );
+    }
+
+    #[test]
+    fn one_line_signature_is_unchanged() {
+        let src = "fn a(x: i32) -> i32 {\n    x\n}\n";
+        let got = compress_to_signatures(src, &[entity("a", 1, 3)]).unwrap();
+        assert_eq!(texts(&got), vec!["fn a(x: i32) -> i32 {", "    …"]);
+    }
+
+    #[test]
+    fn header_extension_is_capped_at_24_lines_past_the_naming_line() {
+        // Naming line 1, 40 parameter lines, closing line 42, body 43.
+        let mut src = String::from("fn big(\n");
+        for i in 0..40 {
+            src.push_str(&format!("    a{i}: u8,\n"));
+        }
+        src.push_str(") {\n}\n");
+        let got = compress_to_signatures(&src, &[entity("big", 1, 43)]).unwrap();
+        let header_lines: Vec<usize> = got.iter().filter_map(|l| l.line).collect();
+        assert_eq!(header_lines, (1..=25).collect::<Vec<usize>>());
+    }
+
+    #[test]
+    fn header_extension_never_passes_end_line() {
+        // The parens stay open past the entity's end_line; the header must stop there.
+        let src = "fn f(\n    a: u8,\n    b: u8,\n    c: u8,\n) {\n}\n";
+        let got = compress_to_signatures(src, &[entity("f", 1, 3)]).unwrap();
+        assert_eq!(texts(&got), vec!["fn f(", "a: u8,", "b: u8,", "…"]);
+    }
+
+    #[test]
+    fn brackets_inside_string_literals_do_not_hold_header_open() {
+        // The "(" in the default value is a string, so line 1 closes nothing and
+        // line 3 `):` closes the real parameter list.
+        let src = "def f(a=\"(\",\n    b=2,\n):\n    pass\n";
+        let got = compress_to_signatures(src, &[entity("f", 1, 4)]).unwrap();
+        assert_eq!(texts(&got), vec!["def f(a=\"(\",", "b=2,", "):", "    …"]);
+    }
+
+    #[test]
+    fn rust_lifetimes_do_not_open_a_string() {
+        let src = "fn get<'a>(\n    x: &'a u8,\n) -> &'a u8 {\n    x\n}\n";
+        let got = compress_to_signatures(src, &[entity("get", 1, 5)]).unwrap();
+        assert_eq!(
+            texts(&got),
+            vec!["fn get<'a>(", "x: &'a u8,", ") -> &'a u8 {", "    …"]
+        );
     }
 
     #[test]
