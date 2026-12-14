@@ -1,6 +1,9 @@
 //! This module contains the functions for traversing the directory and processing the files.
 use crate::configuration::Code2PromptConfig;
-use crate::entity_map::{EntitySummary, extract_entities};
+use crate::entity_map::{
+    EntitySummary, compress_to_signatures, extract_entities, is_compressible_extension,
+    render_compressed,
+};
 use crate::file_processor;
 use crate::filter::{build_globset, should_include_file};
 use crate::sort::{FileSortMethod, sort_files, sort_tree};
@@ -262,9 +265,6 @@ fn process_single_file(file_info: &FileToProcess, config: &Code2PromptConfig) ->
         }
     };
 
-    // Wrap code block
-    let code_block = wrap_code_block(&code, config.line_numbers);
-
     // Filter empty or invalid files
     if code.trim().is_empty() || code.contains(char::REPLACEMENT_CHARACTER) {
         debug!("Excluded file (empty or invalid UTF-8): {}", path.display());
@@ -278,8 +278,28 @@ fn process_single_file(file_info: &FileToProcess, config: &Code2PromptConfig) ->
         relative_path.to_string_lossy().to_string()
     };
 
+    // Entities come from the unwrapped source, before any compression or line
+    // numbering. Extraction is a no-op without the `entity-map` feature.
+    let compress_file = config.compress && is_compressible_extension(extension);
+    let entities = if config.entity_map || compress_file {
+        extract_entities(&file_path, &code)
+    } else {
+        Vec::new()
+    };
+
+    // Wrap code block. A compressible file with entities is replaced by its
+    // signatures; line numbers stay tied to the original source lines.
+    let compressed = compress_file
+        .then(|| compress_to_signatures(&code, &entities))
+        .flatten();
+    let code_block = match compressed {
+        Some(lines) => render_compressed(&lines, config.line_numbers),
+        None => wrap_code_block(&code, config.line_numbers),
+    };
+
     // Cache the formatted content's tokens during parallel file processing so
     // prompt estimates include line numbers without tokenizing the full output.
+    // This counts the compressed text when `compress` applied.
     let token_count = count_tokens(&code_block, &config.encoding);
 
     // Get modification time if date sorting is requested
@@ -299,14 +319,6 @@ fn process_single_file(file_info: &FileToProcess, config: &Code2PromptConfig) ->
 
     debug!(target: "included_files", "Included file: {}", file_path);
 
-    // Extract the entity outline from the unwrapped source. Cheap no-op unless
-    // the `entity-map` feature is on and the user enabled it.
-    let entities = if config.entity_map {
-        extract_entities(&file_path, &code)
-    } else {
-        Vec::new()
-    };
-
     Some(FileEntry {
         path: file_path,
         extension: extension.to_string(),
@@ -314,7 +326,13 @@ fn process_single_file(file_info: &FileToProcess, config: &Code2PromptConfig) ->
         token_count,
         metadata: EntryMetadata::from(metadata),
         mod_time,
-        entities,
+        // Entities feed the `code_map` outline only when requested; with just
+        // `compress` they were used for the signatures and are not kept.
+        entities: if config.entity_map {
+            entities
+        } else {
+            Vec::new()
+        },
     })
 }
 

@@ -112,6 +112,13 @@ pub struct Cli {
     #[clap(long)]
     pub entity_map: bool,
 
+    /// Replace each source file with its signatures (functions, classes, methods),
+    /// nested by containment, with `…` standing in for elided bodies. Files without
+    /// entities keep their contents. Requires building code2prompt with the
+    /// `entity-map` feature.
+    #[clap(long)]
+    pub compress: bool,
+
     /// Copy output to clipboard
     #[clap(short = 'c', long)]
     pub clipboard: bool,
