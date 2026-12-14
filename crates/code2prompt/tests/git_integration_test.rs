@@ -98,3 +98,35 @@ fn test_gitignore_patterns(
         pattern
     );
 }
+
+/// `--no-ignore` must also drop the user's global gitignore (`core.excludesFile`,
+/// default `$XDG_CONFIG_HOME/git/ignore`), not only the repository's `.gitignore`.
+/// HOME is pointed at a temp dir so the result does not depend on the developer's
+/// own global ignore file.
+#[test]
+fn test_no_ignore_disables_global_gitignore() {
+    let env = GitTestEnv::new();
+    let home = tempfile::tempdir().unwrap();
+    create_temp_file(home.path(), ".config/git/ignore", "*.dat");
+    create_temp_file(env.dir.path(), "kept.dat", "Global ignored content");
+
+    let mut cmd = env.command();
+    cmd.env("HOME", home.path()).env_remove("XDG_CONFIG_HOME");
+    cmd.assert().success();
+    let output = env.read_output();
+    assert!(
+        contains("Global ignored content").not().eval(&output),
+        "global ignore should apply without --no-ignore"
+    );
+
+    let mut cmd = env.command();
+    cmd.env("HOME", home.path())
+        .env_remove("XDG_CONFIG_HOME")
+        .arg("--no-ignore");
+    cmd.assert().success();
+    let output = env.read_output();
+    assert!(
+        contains("Global ignored content").eval(&output),
+        "--no-ignore should include files matched only by the global gitignore"
+    );
+}
