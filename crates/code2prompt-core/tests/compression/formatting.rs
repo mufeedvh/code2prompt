@@ -49,3 +49,20 @@ fn token_counts_describe_the_compressed_text(#[case] numbered: bool) {
     let (full, cut) = (sum(&plain), sum(&compressed));
     assert!(cut < full, "compressed {cut} should be below full {full}");
 }
+
+#[test]
+fn crlf_preserves_multiline_signatures_and_line_numbers() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("lib.rs"),
+        "#[inline]\r\nfn first(\r\n    x: u32,\r\n) {\r\n    secret(x);\r\n}\r\nfn second() {}\r\n",
+    )
+    .unwrap();
+    let mut s = session(&dir, true);
+    s.config.line_numbers = true;
+    s.load_codebase().unwrap();
+    assert_eq!(
+        file_code(&s, "lib.rs"),
+        "   1 | #[inline]\n   2 | fn first(\n   3 | x: u32,\n   4 | ) {\n     |     …\n   7 | fn second() {\n     |     …\n"
+    );
+}
