@@ -45,6 +45,7 @@
 
 pub mod analysis;
 pub mod builtin_templates;
+mod compression;
 pub mod configuration;
 pub mod entity_map;
 pub mod file_processor;

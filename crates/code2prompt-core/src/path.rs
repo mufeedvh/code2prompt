@@ -1,9 +1,7 @@
 //! This module contains the functions for traversing the directory and processing the files.
+use crate::compression::{compress_to_signatures, is_compressible_extension, render_compressed};
 use crate::configuration::Code2PromptConfig;
-use crate::entity_map::{
-    EntitySummary, compress_to_signatures, extract_entities, is_compressible_extension,
-    render_compressed,
-};
+use crate::entity_map::{EntitySummary, extract_entities};
 use crate::file_processor;
 use crate::filter::{build_globset, should_include_file};
 use crate::sort::{FileSortMethod, sort_files, sort_tree};

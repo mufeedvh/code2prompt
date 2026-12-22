@@ -43,10 +43,8 @@ fn file_code(s: &Code2PromptSession, name: &str) -> String {
 }
 
 #[cfg(feature = "entity-map")]
-mod with_entity_map {
+mod signatures {
     use super::*;
-    use code2prompt_core::template::OutputFormat;
-    use code2prompt_core::tokenizer::{TokenizerType, count_tokens};
 
     #[test]
     fn python_bodies_are_elided_and_methods_nest_under_class() {
@@ -85,6 +83,11 @@ mod with_entity_map {
         assert!(!ts.contains("console.log"), "body leaked: {ts}");
         assert!(!ts.contains("return new Service"), "body leaked: {ts}");
     }
+}
+
+#[cfg(feature = "entity-map")]
+mod fallback {
+    use super::*;
 
     #[test]
     fn non_code_files_keep_full_contents() {
@@ -100,6 +103,12 @@ mod with_entity_map {
             "unsupported language elided: {hbs}"
         );
     }
+}
+
+#[cfg(feature = "entity-map")]
+mod formatting {
+    use super::*;
+    use code2prompt_core::tokenizer::{TokenizerType, count_tokens};
 
     #[test]
     fn line_numbers_keep_original_source_lines() {
@@ -144,6 +153,12 @@ mod with_entity_map {
         let (full, cut) = (sum(&plain), sum(&compressed));
         assert!(cut < full, "compressed {cut} should be below full {full}");
     }
+}
+
+#[cfg(feature = "entity-map")]
+mod output {
+    use super::*;
+    use code2prompt_core::template::OutputFormat;
 
     #[test]
     fn every_output_format_carries_the_compressed_text() {
@@ -170,7 +185,7 @@ mod with_entity_map {
     }
 
     #[test]
-    fn compress_alone_does_not_emit_the_code_map_outline() {
+    fn omits_unrequested_code_map() {
         let dir = project();
         let config = Code2PromptConfig::builder()
             .path(dir.path().to_path_buf())
@@ -183,23 +198,26 @@ mod with_entity_map {
     }
 }
 
-#[cfg(not(feature = "entity-map"))]
-#[test]
-fn compress_without_entity_map_feature_fails_naming_the_feature() {
-    let dir = project();
-    let mut s = session(&dir, true);
-    let err = s.load_codebase().unwrap_err().to_string();
-    assert!(
-        err.contains("entity-map"),
-        "error should name the feature: {err}"
-    );
-}
+mod configuration {
+    use super::*;
+    #[cfg(not(feature = "entity-map"))]
+    #[test]
+    fn requires_entity_map_build() {
+        let dir = project();
+        let mut s = session(&dir, true);
+        let err = s.load_codebase().unwrap_err().to_string();
+        assert!(
+            err.contains("entity-map"),
+            "error should name the feature: {err}"
+        );
+    }
 
-#[test]
-fn compress_off_leaves_files_untouched() {
-    let dir = project();
-    let mut s = session(&dir, false);
-    s.load_codebase().unwrap();
-    let code = file_code(&s, "calc.py");
-    assert!(code.contains("return a + b"), "{code}");
+    #[test]
+    fn disabled_keeps_original_source() {
+        let dir = project();
+        let mut s = session(&dir, false);
+        s.load_codebase().unwrap();
+        let code = file_code(&s, "calc.py");
+        assert!(code.contains("return a + b"), "{code}");
+    }
 }
