@@ -14,7 +14,6 @@ codegen-units = 1
 
 [workspace.dependencies]
 anyhow = "1.0.105"
-ansi_term = "0.12.1"
 arboard = { version = "3.7.0" }
 bracoxide = "0.2.0"
 colored = "3.1.1"
@@ -31,7 +30,6 @@ encoding_rs = { version = "0.8.44" }
 indicatif = "0.18.6"
 inquire = "0.9.5"
 log = "0.4.35"
-lscolors = { version = "0.21.0", features = ["ansi_term"] }
 ignore = "0.4.35"
 git2 = { version = "0.20.0", default-features = false, features = [
     "https",
@@ -40,7 +38,6 @@ git2 = { version = "0.20.0", default-features = false, features = [
 ] }
 globset = "0.4.22"
 handlebars = "6.4.4"
-once_cell = "1.21.4"
 pyo3 = { version = "0.30", features = ["extension-module", "abi3-py311"] }
 ratatui = "0.30.2"
 regex = "1.13.2"
@@ -52,7 +49,6 @@ tiktoken-rs = "0.12.1"
 terminal_size = "0.4.4"
 tokio = { version = "1.55.0", features = ["full"] }
 toml = "1.2.3"
-tui-tree-widget = "0.24.1"
 ratatui-textarea= "0.9.5"
 unicode-width = "0.2.3"
 walkdir = "3.1.1"

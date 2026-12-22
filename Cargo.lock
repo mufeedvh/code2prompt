@@ -33,15 +33,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "ansi_term"
-version = "0.12.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d52a9bb7ec0cf484c551830a7ce27bd20d67eac647e1befb56b0be4ee39a55d2"
-dependencies = [
- "winapi",
-]
-
-[[package]]
 name = "anstream"
 version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -399,7 +390,6 @@ dependencies = [
 name = "code2prompt"
 version = "4.3.0"
 dependencies = [
- "ansi_term",
  "anyhow",
  "arboard",
  "assert_cmd",
@@ -417,7 +407,6 @@ dependencies = [
  "indicatif",
  "inquire",
  "log",
- "lscolors",
  "predicates",
  "ratatui",
  "ratatui-textarea",
@@ -430,7 +419,6 @@ dependencies = [
  "tiktoken-rs",
  "tokio",
  "toml 1.2.3+spec-1.1.0",
- "tui-tree-widget",
  "unicode-width",
  "walkdir 3.1.1",
  "winapi",
@@ -462,9 +450,7 @@ dependencies = [
  "globset",
  "handlebars",
  "ignore",
- "indicatif",
  "log",
- "once_cell",
  "predicates",
  "rayon",
  "regex",
@@ -1686,17 +1672,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "lscolors"
-version = "0.21.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d60e266dfb1426eb2d24792602e041131fdc0236bb7007abc0e589acafd60929"
-dependencies = [
- "aho-corasick",
- "ansi_term",
- "nu-ansi-term",
-]
-
-[[package]]
 name = "mac_address"
 version = "1.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1839,15 +1814,6 @@ name = "normalize-line-endings"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "61807f77802ff30975e01f4f071c8ba10c022052f98b3294119f3e615d13e5be"
-
-[[package]]
-name = "nu-ansi-term"
-version = "0.50.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7957b9740744892f114936ab4a57b3f487491bbeafaf8083688b16841a4240e5"
-dependencies = [
- "windows-sys 0.61.2",
-]
 
 [[package]]
 name = "num-conv"
@@ -3764,17 +3730,6 @@ checksum = "d125f7bfdd1fd82a7e87d2e85793f486ad1b5f465144e9e22132dbe5bd80e694"
 dependencies = [
  "cc",
  "tree-sitter-language",
-]
-
-[[package]]
-name = "tui-tree-widget"
-version = "0.24.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "246c1142baa1e7a42b94f0fb2b60d838fc884c16281e330bf8624da65ed8f89a"
-dependencies = [
- "ratatui-core",
- "ratatui-widgets",
- "unicode-width",
 ]
 
 [[package]]
