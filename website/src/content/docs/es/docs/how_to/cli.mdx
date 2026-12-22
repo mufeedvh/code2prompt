@@ -125,6 +125,13 @@ Desactivar el encapsulado de código dentro de bloques de código markdown:
 code2prompt ruta/a/código-base --no-codeblock
 ```
 
+Usa `--compress` para conservar las firmas y marcar el código omitido con `…`. Los archivos sin declaraciones utilizables conservan su contenido. Compila con la característica `entity-map`. La opción `--entity-map` es opcional.
+
+```sh
+cargo install --git https://github.com/mufeedvh/code2prompt --locked --features entity-map code2prompt
+code2prompt ruta/a/código-base --compress
+```
+
 
 Code2prompt es una excelente manera de generar prompts de forma eficiente en tokens. Puede ser práctico para una variedad de casos de uso, tales como:
 - Reescribir el código en otro lenguaje.

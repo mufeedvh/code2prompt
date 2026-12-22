@@ -125,6 +125,13 @@ code2prompt path/to/codebase --line-numbers
 code2prompt path/to/codebase --no-codeblock
 ```
 
+使用 `--compress` 保留声明签名，并用 `…` 标记省略的代码。没有可用声明的文件会保留原有内容。构建时需启用 `entity-map` 功能。命令行选项 `--entity-map` 可以省略。
+
+```sh
+cargo install --git https://github.com/mufeedvh/code2prompt --locked --features entity-map code2prompt
+code2prompt path/to/codebase --compress
+```
+
 Code2Prompt 是一个出色的工具，可高效生成 token‑优化的提示。它适用于多种场景，例如：
 - 将代码转换为其他语言
 - 查找错误/安全漏洞

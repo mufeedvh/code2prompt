@@ -127,9 +127,10 @@ Disable wrapping code inside markdown code blocks:
 code2prompt path/to/codebase --no-codeblock
 ```
 
-Replace each source file with its function and class signatures, keeping files without code unchanged. This needs a build with the `entity-map` feature (for example `cargo install --git https://github.com/mufeedvh/code2prompt --locked --features entity-map code2prompt`):
+Use `--compress` to keep declaration signatures and mark omitted code with `…`. Files without usable declarations keep their contents. Build with the `entity-map` feature. The separate `--entity-map` flag is optional.
 
 ```sh
+cargo install --git https://github.com/mufeedvh/code2prompt --locked --features entity-map code2prompt
 code2prompt path/to/codebase --compress
 ```
 
