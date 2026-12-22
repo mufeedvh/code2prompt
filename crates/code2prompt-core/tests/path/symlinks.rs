@@ -1,4 +1,4 @@
-use super::fixtures::{base_config, file_exists, simple_dir_structure};
+use super::fixtures::{base_config, file_exists, find_file, simple_dir_structure};
 use code2prompt_core::configuration::Code2PromptConfig;
 use code2prompt_core::path::traverse_directory;
 use rstest::rstest;
@@ -79,8 +79,9 @@ fn follow_when_enabled(simple_dir_structure: TempDir) {
         .build()
         .unwrap();
 
-    let (tree_str, _) = traverse_directory(&config, None).unwrap();
+    let (tree_str, files) = traverse_directory(&config, None).unwrap();
 
-    // Symlink should be followed when enabled
     assert!(tree_str.contains("link_to_file"));
+    let link = find_file(&files, "link_to_file").expect("missing link_to_file");
+    assert_eq!(link.code, "Content 1");
 }

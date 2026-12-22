@@ -16,8 +16,8 @@ fn basic(simple_dir_structure: TempDir) {
     // Check files are processed
     assert_eq!(files.len(), 3);
     assert!(file_exists(&files, "file1.txt"));
-    assert!(file_exists(&files, "file2.txt"));
-    assert!(file_exists(&files, "file3.txt"));
+    assert!(file_exists(&files, "subdir/file2.txt"));
+    assert!(file_exists(&files, "subdir/nested/file3.txt"));
 }
 
 #[cfg(not(unix))]

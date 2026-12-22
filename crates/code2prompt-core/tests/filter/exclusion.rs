@@ -1,78 +1,18 @@
-use super::fixtures::{assert_inclusion, base_path, project_dir};
-use code2prompt_core::filter::{build_globset, should_include_file};
+use super::fixtures::{FILES, PYTHON, assert_selection};
 use rstest::rstest;
-use std::path::Path;
-use tempfile::TempDir;
 
 #[rstest]
-fn path() {
-    let path = Path::new("src/main.rs");
-    let include_patterns = build_globset(&[]);
-    let exclude_patterns = build_globset(&["*.rs".to_string()]);
-    assert!(!should_include_file(
-        path,
-        &include_patterns,
-        &exclude_patterns
-    ));
+#[case::path("*.rs", "src/main.rs")]
+#[case::by_filename("default_template.hbs", "src/default_template.hbs")]
+fn single_file(#[case] pattern: &str, #[case] path: &str) {
+    assert_selection(&[path], &[], &[pattern], &[]);
 }
 
 #[rstest]
-fn by_filename(project_dir: TempDir) {
-    let base_path = base_path(&project_dir);
-    let include_patterns = vec![];
-    let exclude_patterns = vec!["default_template.hbs".to_string()];
-
-    assert_inclusion(
-        base_path,
-        &include_patterns,
-        &exclude_patterns,
-        &[],
-        &["src/default_template.hbs"],
-    );
-}
-
-#[rstest]
-fn path_patterns(project_dir: TempDir) {
-    let base_path = base_path(&project_dir);
-    let include_patterns = vec![];
-    let exclude_patterns = vec!["lowercase/{*.txt,*.py}".to_string()];
-
-    let expected_included = &[
-        "uppercase/QUX.txt",
-        "uppercase/CORGE.txt",
-        "uppercase/GRAULT.txt",
-        ".secret/secret.txt",
-        "uppercase/FOO.py",
-        "uppercase/BAR.py",
-        "uppercase/BAZ.py",
-    ];
-
-    let expected_excluded = &[
-        "lowercase/qux.txt",
-        "lowercase/corge.txt",
-        "lowercase/grault.txt",
-        "lowercase/foo.py",
-        "lowercase/bar.py",
-        "lowercase/baz.py",
-    ];
-
-    assert_inclusion(
-        base_path,
-        &include_patterns,
-        &exclude_patterns,
-        expected_included,
-        expected_excluded,
-    );
-}
-
-#[rstest]
-fn folders(project_dir: TempDir) {
-    let base_path = project_dir.path();
-
-    let include_patterns: Vec<String> = vec![]; // include everything by default
-    let exclude_patterns = vec!["**/lowercase/**".to_string()];
-
-    let expected_included = &[
+#[case::path_patterns("lowercase/{*.txt,*.py}")]
+#[case::folders("**/lowercase/**")]
+fn skips_lowercase_folder(#[case] pattern: &str) {
+    let expected = &[
         "uppercase/FOO.py",
         "uppercase/BAR.py",
         "uppercase/BAZ.py",
@@ -81,33 +21,12 @@ fn folders(project_dir: TempDir) {
         "uppercase/GRAULT.txt",
         ".secret/secret.txt",
     ];
-
-    let expected_excluded = &[
-        "lowercase/foo.py",
-        "lowercase/bar.py",
-        "lowercase/baz.py",
-        "lowercase/qux.txt",
-        "lowercase/corge.txt",
-        "lowercase/grault.txt",
-    ];
-
-    assert_inclusion(
-        base_path,
-        &include_patterns,
-        &exclude_patterns,
-        expected_included,
-        expected_excluded,
-    );
+    assert_selection(FILES, &[], &[pattern], expected);
 }
 
-#[rstest]
-fn files(project_dir: TempDir) {
-    let base_path = project_dir.path();
-
-    let include_patterns: Vec<String> = vec![]; // include everything by default
-    let exclude_patterns = vec!["**/foo.py".to_string(), "**/bar.py".to_string()];
-
-    let expected_included = &[
+#[test]
+fn files() {
+    let expected = &[
         "lowercase/baz.py",
         "lowercase/qux.txt",
         "lowercase/corge.txt",
@@ -120,49 +39,10 @@ fn files(project_dir: TempDir) {
         "uppercase/GRAULT.txt",
         ".secret/secret.txt",
     ];
-
-    let expected_excluded = &["lowercase/foo.py", "lowercase/bar.py"];
-
-    assert_inclusion(
-        base_path,
-        &include_patterns,
-        &exclude_patterns,
-        expected_included,
-        expected_excluded,
-    );
+    assert_selection(FILES, &[], &["**/foo.py", "**/bar.py"], expected);
 }
 
-#[rstest]
-fn patterns(project_dir: TempDir) {
-    let base_path = project_dir.path();
-
-    let include_patterns: Vec<String> = vec![]; // include everything by default
-    let exclude_patterns = vec!["*.txt".to_string()];
-
-    let expected_included = &[
-        "lowercase/foo.py",
-        "lowercase/bar.py",
-        "lowercase/baz.py",
-        "uppercase/FOO.py",
-        "uppercase/BAR.py",
-        "uppercase/BAZ.py",
-    ];
-
-    let expected_excluded = &[
-        "lowercase/qux.txt",
-        "lowercase/corge.txt",
-        "lowercase/grault.txt",
-        "uppercase/QUX.txt",
-        "uppercase/CORGE.txt",
-        "uppercase/GRAULT.txt",
-        ".secret/secret.txt",
-    ];
-
-    assert_inclusion(
-        base_path,
-        &include_patterns,
-        &exclude_patterns,
-        expected_included,
-        expected_excluded,
-    );
+#[test]
+fn patterns() {
+    assert_selection(FILES, &[], &["*.txt"], PYTHON);
 }

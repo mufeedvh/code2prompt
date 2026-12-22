@@ -1,4 +1,4 @@
-use super::fixtures::{file_exists, git_repo_with_files};
+use super::fixtures::{base_config, file_exists, git_repo_with_files};
 use code2prompt_core::configuration::Code2PromptConfig;
 use code2prompt_core::path::traverse_directory;
 use rstest::rstest;
@@ -6,12 +6,7 @@ use tempfile::TempDir;
 
 #[rstest]
 fn respected_by_default(git_repo_with_files: TempDir) {
-    let config = Code2PromptConfig::builder()
-        .path(git_repo_with_files.path().to_path_buf())
-        .no_ignore(false) // Respect .gitignore
-        .build()
-        .unwrap();
-
+    let config = base_config(git_repo_with_files.path());
     let (_, files) = traverse_directory(&config, None).unwrap();
 
     // Verify target/ files are excluded
