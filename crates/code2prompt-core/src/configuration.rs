@@ -64,6 +64,13 @@ pub struct Code2PromptConfig {
     /// Default: `false`
     pub entity_map: bool,
 
+    /// Replace supported source bodies with signature outlines before counting tokens.
+    /// Files without usable declarations keep their processed content. Requires
+    /// the `entity-map` build feature, even when the separate code map is disabled.
+    ///
+    /// Default: `false`
+    pub compress: bool,
+
     /// Include hidden files and directories in processing.
     /// 
     /// Default: `false`
@@ -133,6 +140,16 @@ pub struct Code2PromptConfig {
 }
 
 impl Code2PromptConfig {
+    pub(crate) fn validate_features(&self) -> anyhow::Result<()> {
+        if self.compress && !cfg!(feature = "entity-map") {
+            anyhow::bail!(
+                "`compress` needs code2prompt built with the `entity-map` feature \
+                 (rebuild with `--features entity-map`)"
+            );
+        }
+        Ok(())
+    }
+
     pub fn builder() -> Code2PromptConfigBuilder {
         Code2PromptConfigBuilder::default()
     }

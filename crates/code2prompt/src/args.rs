@@ -112,6 +112,12 @@ pub struct Cli {
     #[clap(long)]
     pub entity_map: bool,
 
+    /// Replace supported source bodies with signatures and mark omissions with `…`.
+    /// Files without usable declarations keep their contents. Requires the
+    /// `entity-map` build feature. Add --entity-map to also request a code map.
+    #[clap(long)]
+    pub compress: bool,
+
     /// Copy output to clipboard
     #[clap(short = 'c', long)]
     pub clipboard: bool,

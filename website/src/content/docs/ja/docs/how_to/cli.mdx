@@ -125,6 +125,13 @@ Markdown のコードブロック内でコードのラップを無効にする:
 code2prompt path/to/codebase --no-codeblock
 ```
 
+`--compress` を使うと、宣言のシグネチャを残し、省略したコードを `…` で示します。利用できる宣言がないファイルは内容を保持します。ビルド時に `entity-map` 機能を有効にしてください。`--entity-map` オプションの指定は任意です。
+
+```sh
+cargo install --git https://github.com/mufeedvh/code2prompt --locked --features entity-map code2prompt
+code2prompt path/to/codebase --compress
+```
+
 Code2Prompt はトークン効率の良いプロンプトを生成する優れたツールです。以下のような様々なユースケースに活用できます:
 - コードを別の言語に変換する
 - バグやセキュリティ脆弱性を検出する

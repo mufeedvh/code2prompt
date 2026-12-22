@@ -45,6 +45,8 @@
 
 pub mod analysis;
 pub mod builtin_templates;
+#[cfg(feature = "entity-map")]
+mod compression;
 pub mod configuration;
 pub mod entity_map;
 pub mod file_processor;

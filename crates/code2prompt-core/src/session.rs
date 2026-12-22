@@ -262,6 +262,8 @@ impl Code2PromptSession {
 
     /// Loads the codebase data (source tree and file list) into the session.
     pub fn load_codebase(&mut self) -> Result<()> {
+        self.config.validate_features()?;
+
         // When comparing two branches, restrict both the source tree and the
         // file content to only the files that actually changed, mirroring
         // how `--include` filters both the tree and content. If the diff
@@ -389,6 +391,7 @@ impl Code2PromptSession {
     /// Renders the final prompt given a template context. Returns both
     /// the rendered prompt and its estimated token count.
     pub fn render_prompt(&self, template_context: &TemplateContext) -> Result<RenderedPrompt> {
+        self.config.validate_features()?;
         // ~~~ Template selection ~~~
         let mut template_str = self.config.template_str.clone();
         let mut template_name = self.config.template_name.clone();

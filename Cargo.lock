@@ -449,6 +449,7 @@ dependencies = [
  "termtree 1.0.0",
  "tiktoken-rs",
  "toml 1.2.3+spec-1.1.0",
+ "tree-sitter",
 ]
 
 [[package]]

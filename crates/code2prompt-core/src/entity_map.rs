@@ -10,6 +10,8 @@
 //! sem-core is offline and emits no telemetry, so enabling this does not change
 //! code2prompt's privacy posture.
 
+#[cfg(feature = "entity-map")]
+use sem_core::model::entity::SemanticEntity;
 use serde::{Deserialize, Serialize};
 
 /// A single structural entity (function, class, method, ...) within a file.
@@ -27,7 +29,7 @@ pub struct EntitySummary {
     pub start_line: usize,
     /// 1-based last line of the entity.
     pub end_line: usize,
-    /// First line of the entity's source (its signature/declaration), trimmed.
+    /// Trimmed first source line, or the body-free header when compressing.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub signature: Option<String>,
     /// Name of the enclosing entity (e.g. the class a method belongs to), if any.
@@ -50,54 +52,57 @@ pub struct FileCodeMap {
 /// parse, so it is safe to call on every file.
 #[cfg(feature = "entity-map")]
 pub fn extract_entities(file_path: &str, content: &str) -> Vec<EntitySummary> {
-    use sem_core::parser::plugins::create_default_registry;
-    use sem_core::parser::registry::ParserRegistry;
-    use std::cell::RefCell;
-    use std::collections::HashMap;
-
-    // One registry per worker thread: building it registers every language
-    // plugin, so we amortize that across files rather than paying it per file,
-    // while staying thread-safe inside code2prompt's rayon file pipeline.
-    // NOTE: `ParserRegistry::new()` is empty; `create_default_registry()` is the
-    // populated one the sem CLI uses.
-    thread_local! {
-        static REGISTRY: RefCell<ParserRegistry> = RefCell::new(create_default_registry());
-    }
-
-    REGISTRY.with(|cell| {
-        let registry = cell.borrow();
-        let entities = registry.extract_entities(file_path, content);
-
-        // Resolve parent_id -> parent name so methods can show their class.
-        let name_by_id: HashMap<&str, &str> = entities
-            .iter()
-            .map(|e| (e.id.as_str(), e.name.as_str()))
-            .collect();
-
-        entities
-            .iter()
-            .map(|e| {
-                let signature = e
-                    .content
-                    .lines()
-                    .next()
-                    .map(|l| l.trim().to_string())
-                    .filter(|s| !s.is_empty());
-                let parent = e
-                    .parent_id
-                    .as_deref()
-                    .and_then(|pid| name_by_id.get(pid).map(|n| n.to_string()));
-                EntitySummary {
-                    name: e.name.clone(),
-                    kind: e.entity_type.clone(),
-                    start_line: e.start_line,
-                    end_line: e.end_line,
-                    signature,
-                    parent,
-                }
-            })
-            .collect()
+    let (entities, _) = parse(file_path, content);
+    summarize(&entities, |e| {
+        e.content
+            .lines()
+            .next()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
     })
+}
+
+#[cfg(feature = "entity-map")]
+pub(crate) fn parse(
+    file_path: &str,
+    content: &str,
+) -> (Vec<SemanticEntity>, Option<tree_sitter::Tree>) {
+    use sem_core::parser::{plugins::create_default_registry, registry::ParserRegistry};
+
+    // Reuse sem-core's plugins across files handled by the same Rayon worker.
+    thread_local! {
+        static REGISTRY: ParserRegistry = create_default_registry();
+    }
+    REGISTRY.with(|registry| {
+        registry
+            .extract_entities_with_tree(file_path, content)
+            .unwrap_or_default()
+    })
+}
+
+#[cfg(feature = "entity-map")]
+pub(crate) fn summarize(
+    entities: &[SemanticEntity],
+    signature: impl Fn(&SemanticEntity) -> Option<String>,
+) -> Vec<EntitySummary> {
+    let names: std::collections::HashMap<_, _> =
+        entities.iter().map(|e| (&e.id, &e.name)).collect();
+    entities
+        .iter()
+        .map(|e| EntitySummary {
+            name: e.name.clone(),
+            kind: e.entity_type.clone(),
+            start_line: e.start_line,
+            end_line: e.end_line,
+            signature: signature(e),
+            parent: e
+                .parent_id
+                .as_ref()
+                .and_then(|id| names.get(id))
+                .map(|name| (*name).clone()),
+        })
+        .collect()
 }
 
 /// No-op when the `entity-map` feature is disabled, so the rest of the codebase

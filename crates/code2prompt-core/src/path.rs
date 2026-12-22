@@ -79,6 +79,8 @@ pub fn traverse_directory(
     config: &Code2PromptConfig,
     selection_engine: Option<&mut crate::selection::SelectionEngine>,
 ) -> Result<(String, Vec<FileEntry>)> {
+    config.validate_features()?;
+
     // Phase 1: Discovery - Build tree and collect files to process
     let (tree, files_to_process) = discover_files(config, selection_engine)?;
 
@@ -268,9 +270,6 @@ fn process_single_file(file_info: &FileToProcess, config: &Code2PromptConfig) ->
         }
     };
 
-    // Wrap code block
-    let code_block = wrap_code_block(&code, config.line_numbers);
-
     // Filter empty files and files that were not valid text. A U+FFFD only signals bad
     // decoding when the source bytes were not valid UTF-8; a valid file may contain it literally.
     let had_decoding_errors =
@@ -286,6 +285,9 @@ fn process_single_file(file_info: &FileToProcess, config: &Code2PromptConfig) ->
     } else {
         relative_path.to_string_lossy().to_string()
     };
+
+    let (compressed, entities) = prepare_source(&file_path, &code, config);
+    let code_block = compressed.unwrap_or_else(|| wrap_code_block(&code, config.line_numbers));
 
     // Cache the formatted content's tokens during parallel file processing so
     // prompt estimates include line numbers without tokenizing the full output.
@@ -308,14 +310,6 @@ fn process_single_file(file_info: &FileToProcess, config: &Code2PromptConfig) ->
 
     debug!(target: "included_files", "Included file: {}", file_path);
 
-    // Extract the entity outline from the unwrapped source. Cheap no-op unless
-    // the `entity-map` feature is on and the user enabled it.
-    let entities = if config.entity_map {
-        extract_entities(&file_path, &code)
-    } else {
-        Vec::new()
-    };
-
     Some(FileEntry {
         path: file_path,
         extension: extension.to_string(),
@@ -325,6 +319,31 @@ fn process_single_file(file_info: &FileToProcess, config: &Code2PromptConfig) ->
         mod_time,
         entities,
     })
+}
+
+fn prepare_source(
+    path: &str,
+    source: &str,
+    config: &Code2PromptConfig,
+) -> (Option<String>, Vec<EntitySummary>) {
+    #[cfg(feature = "entity-map")]
+    if config.compress && crate::compression::is_compressible(path) {
+        let (entities, tree) = crate::entity_map::parse(path, source);
+        return crate::compression::render(
+            source,
+            &entities,
+            tree.as_ref(),
+            config.line_numbers,
+            config.entity_map,
+        );
+    }
+
+    let entities = if config.entity_map {
+        extract_entities(path, source)
+    } else {
+        Vec::new()
+    };
+    (None, entities)
 }
 
 /// Phase 3: Assembly - Sort results and return
