@@ -27,7 +27,7 @@ entity-map = ["dep:sem-core", "dep:tree-sitter"]
 # Optional: only compiled with the `entity-map` feature. sem-core is offline and
 # carries no telemetry (that lives in the sem CLI, not the library), so this keeps
 # code2prompt fully air-gapped.
-sem-core = { version = "0.13", optional = true }
+sem-core = { version = "0.30", optional = true }
 # Name the node types returned by sem-core without loading another grammar.
 tree-sitter = { version = "0.26", optional = true }
 anyhow = { workspace = true }
@@ -63,8 +63,8 @@ section = "utility"
 assets = [["target/release/code2prompt_core", "/usr/bin/", "755"]]
 
 [dev-dependencies]
-tempfile = "3.25"
-assert_cmd = "2.1.1"
+tempfile = "3.27"
+assert_cmd = "2.2.2"
 predicates = "3.1"
-env_logger = "0.11.9"
-rstest = "0.26.1"
+env_logger = "0.11.13"
+rstest = "0.29.1"
