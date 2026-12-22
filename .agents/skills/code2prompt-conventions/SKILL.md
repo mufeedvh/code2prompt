@@ -37,4 +37,22 @@ session state.
 - Use `Result`/`?`; add context at filesystem, Git, parsing, and rendering boundaries.
 - Avoid runtime panics for recoverable failures.
 - Comments explain why, invariants, compatibility, or non-obvious algorithms.
-- Put focused private Rust tests in local `#[cfg(test)] mod tests`; use integration tests for public behavior.
+
+## Testing
+
+- Keep private unit tests in local `#[cfg(test)] mod tests`.
+- Place integration tests for public behavior under `tests/`.
+- Organize integration tests by functional domain, then by behavior
+  using Rust modules.
+- Use inline modules for small suites and directory-based modules
+  with `main.rs` for larger suites.
+- Keep shared fixtures and helpers scoped to their domain.
+- Prefer `rstest` fixtures and parameterized cases when they
+  meaningfully reduce duplication.
+- Use descriptive, behavior-oriented test names without redundant
+  `test_` prefixes or `_tests` module suffixes.
+- Avoid redundant `#[cfg(test)] mod tests` wrappers in integration tests.
+- Add regression tests for bug fixes whenever practical.
+- Extend existing suites before creating new ones.
+- Keep tests deterministic, isolated, and independent of execution order.
+- Use temporary directories for filesystem and Git tests.

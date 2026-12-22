@@ -7,7 +7,29 @@ metadata:
 
 # Verify core
 
-Run from the repository root:
+Run all commands from the repository root.
+
+## Targeted testing
+
+Run the relevant test suite first for faster feedback. Replace `<domain>`
+and `<module>` with the test target and module names.
+
+```bash
+cargo test -p code2prompt_core --test <domain>
+cargo test -p code2prompt_core --test <domain> <module>::
+```
+
+During structural test refactors, verify that existing test cases,
+assertions, platform conditions, and feature coverage are preserved.
+Compare test inventories before and after restructuring.
+
+```bash
+cargo test -p code2prompt_core -- --list
+```
+
+Targeted tests complement the full verification suite.
+
+## Full verification
 
 ```bash
 cargo test
