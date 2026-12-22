@@ -2,15 +2,15 @@ use code2prompt_core::git::{
     get_git_diff, get_git_diff_between_branches, get_git_log, write_diff_line,
 };
 
-#[cfg(test)]
-mod tests {
+use git2::{Repository, RepositoryInitOptions, Signature};
+use std::fs;
+use tempfile::TempDir;
+
+mod diff {
     use super::*;
-    use git2::{Repository, RepositoryInitOptions, Signature};
-    use std::fs;
-    use tempfile::TempDir;
 
     #[test]
-    fn test_get_git_diff() {
+    fn working_directory() {
         // Create a temporary directory
         let temp_dir = TempDir::new().expect("Failed to create temp dir");
         let repo_path = temp_dir.path();
@@ -65,7 +65,7 @@ mod tests {
     }
 
     #[test]
-    fn test_get_git_diff_between_branches() {
+    fn between_branches() {
         // Create a temporary directory
         let temp_dir = TempDir::new().expect("Failed to create temp dir");
         let repo_path = temp_dir.path();
@@ -154,121 +154,7 @@ mod tests {
     }
 
     #[test]
-    fn test_get_git_log() {
-        // Create a temporary directory
-        let temp_dir = TempDir::new().expect("Failed to create temp dir");
-        let repo_path = temp_dir.path();
-
-        // Initialize a new Git repository
-        let mut binding = RepositoryInitOptions::new();
-        let init_options = binding.initial_head("master");
-        let repo = Repository::init_opts(repo_path, init_options)
-            .expect("Failed to initialize repository");
-
-        // Create a new file in the repository
-        let file_path = repo_path.join("test_file.txt");
-        fs::write(&file_path, "Initial content").expect("Failed to write to test file");
-
-        // Stage and commit the new file
-        let mut index = repo.index().expect("Failed to get repository index");
-        index
-            .add_path(file_path.strip_prefix(repo_path).unwrap())
-            .expect("Failed to add file to index");
-        index.write().expect("Failed to write index");
-
-        let tree_id = index.write_tree().expect("Failed to write tree");
-        let tree = repo.find_tree(tree_id).expect("Failed to find tree");
-        let signature =
-            Signature::now("Test", "test@example.com").expect("Failed to create signature");
-
-        let master_commit = repo
-            .commit(
-                Some("HEAD"),
-                &signature,
-                &signature,
-                "Initial commit in branch master",
-                &tree,
-                &[],
-            )
-            .expect("Failed to commit");
-
-        // Create a new branch and make a commit on the master branch
-        repo.branch(
-            "development",
-            &repo
-                .find_commit(master_commit)
-                .expect("Failed to find commit"),
-            false,
-        )
-        .expect("Failed to create new branch");
-
-        // Modify the file in the new branch
-        repo.set_head("refs/heads/development")
-            .expect("Failed to set HEAD");
-        repo.checkout_head(None).expect("Failed to checkout HEAD");
-        fs::write(&file_path, "Content in development")
-            .expect("Failed to modify test file in new branch");
-
-        let mut index = repo.index().expect("Failed to get repository index");
-        index
-            .add_path(file_path.strip_prefix(repo_path).unwrap())
-            .expect("Failed to add file to index");
-        index.write().expect("Failed to write index");
-
-        let tree_id = index.write_tree().expect("Failed to write tree");
-        let tree = repo.find_tree(tree_id).expect("Failed to find tree");
-
-        repo.commit(
-            Some("HEAD"),
-            &signature,
-            &signature,
-            "First commit in development",
-            &tree,
-            &[&repo
-                .find_commit(master_commit)
-                .expect("Failed to find commit")],
-        )
-        .expect("Failed to commit in new branch");
-
-        // Make a second commit in the development branch
-        fs::write(&file_path, "Second content in development")
-            .expect("Failed to modify test file in new branch");
-
-        let mut index = repo.index().expect("Failed to get repository index");
-        index
-            .add_path(file_path.strip_prefix(repo_path).unwrap())
-            .expect("Failed to add file to index");
-        index.write().expect("Failed to write index");
-
-        let tree_id = index.write_tree().expect("Failed to write tree");
-        let tree = repo.find_tree(tree_id).expect("Failed to find tree");
-
-        repo.commit(
-            Some("HEAD"),
-            &signature,
-            &signature,
-            "Second commit in development",
-            &tree,
-            &[&repo
-                .find_commit(repo.head().unwrap().target().unwrap())
-                .expect("Failed to find commit")],
-        )
-        .expect("Failed to commit second change in new branch");
-
-        // Get the git log between branches
-        let log = get_git_log(repo_path, "master", "development")
-            .expect("Failed to get git log between branches");
-
-        // Print the log for debugging
-        println!("Generated git log:\n{}", log);
-
-        // Assert that the log contains the expected content
-        assert!(log.contains("First commit in development"));
-        assert!(log.contains("Second commit in development"));
-    }
-
-    #[test]
-    fn test_git_diff_with_commit_hashes_and_tags() {
+    fn commit_hashes_and_tags() {
         // Create a temporary directory
         let temp_dir = TempDir::new().expect("Failed to create temp dir");
         let repo_path = temp_dir.path();
@@ -382,14 +268,138 @@ mod tests {
         let result = get_git_diff_between_branches(repo_path, "nonexistent_reference", "HEAD");
 
         assert!(result.is_err());
-        assert!(result
-            .unwrap_err()
-            .to_string()
-            .contains("Branch nonexistent_reference doesn't exist!"));
+        assert!(
+            result
+                .unwrap_err()
+                .to_string()
+                .contains("Branch nonexistent_reference doesn't exist!")
+        );
     }
+}
+
+mod log {
+    use super::*;
 
     #[test]
-    fn write_diff_line_synthesizes_sigils_for_content_lines() {
+    fn commit_history() {
+        // Create a temporary directory
+        let temp_dir = TempDir::new().expect("Failed to create temp dir");
+        let repo_path = temp_dir.path();
+
+        // Initialize a new Git repository
+        let mut binding = RepositoryInitOptions::new();
+        let init_options = binding.initial_head("master");
+        let repo = Repository::init_opts(repo_path, init_options)
+            .expect("Failed to initialize repository");
+
+        // Create a new file in the repository
+        let file_path = repo_path.join("test_file.txt");
+        fs::write(&file_path, "Initial content").expect("Failed to write to test file");
+
+        // Stage and commit the new file
+        let mut index = repo.index().expect("Failed to get repository index");
+        index
+            .add_path(file_path.strip_prefix(repo_path).unwrap())
+            .expect("Failed to add file to index");
+        index.write().expect("Failed to write index");
+
+        let tree_id = index.write_tree().expect("Failed to write tree");
+        let tree = repo.find_tree(tree_id).expect("Failed to find tree");
+        let signature =
+            Signature::now("Test", "test@example.com").expect("Failed to create signature");
+
+        let master_commit = repo
+            .commit(
+                Some("HEAD"),
+                &signature,
+                &signature,
+                "Initial commit in branch master",
+                &tree,
+                &[],
+            )
+            .expect("Failed to commit");
+
+        // Create a new branch and make a commit on the master branch
+        repo.branch(
+            "development",
+            &repo
+                .find_commit(master_commit)
+                .expect("Failed to find commit"),
+            false,
+        )
+        .expect("Failed to create new branch");
+
+        // Modify the file in the new branch
+        repo.set_head("refs/heads/development")
+            .expect("Failed to set HEAD");
+        repo.checkout_head(None).expect("Failed to checkout HEAD");
+        fs::write(&file_path, "Content in development")
+            .expect("Failed to modify test file in new branch");
+
+        let mut index = repo.index().expect("Failed to get repository index");
+        index
+            .add_path(file_path.strip_prefix(repo_path).unwrap())
+            .expect("Failed to add file to index");
+        index.write().expect("Failed to write index");
+
+        let tree_id = index.write_tree().expect("Failed to write tree");
+        let tree = repo.find_tree(tree_id).expect("Failed to find tree");
+
+        repo.commit(
+            Some("HEAD"),
+            &signature,
+            &signature,
+            "First commit in development",
+            &tree,
+            &[&repo
+                .find_commit(master_commit)
+                .expect("Failed to find commit")],
+        )
+        .expect("Failed to commit in new branch");
+
+        // Make a second commit in the development branch
+        fs::write(&file_path, "Second content in development")
+            .expect("Failed to modify test file in new branch");
+
+        let mut index = repo.index().expect("Failed to get repository index");
+        index
+            .add_path(file_path.strip_prefix(repo_path).unwrap())
+            .expect("Failed to add file to index");
+        index.write().expect("Failed to write index");
+
+        let tree_id = index.write_tree().expect("Failed to write tree");
+        let tree = repo.find_tree(tree_id).expect("Failed to find tree");
+
+        repo.commit(
+            Some("HEAD"),
+            &signature,
+            &signature,
+            "Second commit in development",
+            &tree,
+            &[&repo
+                .find_commit(repo.head().unwrap().target().unwrap())
+                .expect("Failed to find commit")],
+        )
+        .expect("Failed to commit second change in new branch");
+
+        // Get the git log between branches
+        let log = get_git_log(repo_path, "master", "development")
+            .expect("Failed to get git log between branches");
+
+        // Print the log for debugging
+        println!("Generated git log:\n{}", log);
+
+        // Assert that the log contains the expected content
+        assert!(log.contains("First commit in development"));
+        assert!(log.contains("Second commit in development"));
+    }
+}
+
+mod formatting {
+    use super::*;
+
+    #[test]
+    fn synthesizes_sigils_for_content_lines() {
         let mut buf = Vec::new();
         write_diff_line(&mut buf, '+', b"hello\n");
         assert_eq!(buf, b"+hello\n");
@@ -404,7 +414,7 @@ mod tests {
     }
 
     #[test]
-    fn write_diff_line_does_not_synthesize_sigil_for_headers_and_eof_markers() {
+    fn omits_sigils_for_headers_and_eof_markers() {
         let mut buf = Vec::new();
         write_diff_line(&mut buf, 'F', b"diff --git a/x b/x\n");
         assert_eq!(buf, b"diff --git a/x b/x\n");

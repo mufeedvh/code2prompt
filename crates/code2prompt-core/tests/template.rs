@@ -1,12 +1,12 @@
 use code2prompt_core::template::{extract_undefined_variables, handlebars_setup, render_template};
 
-#[cfg(test)]
-mod tests {
+use serde_json::json;
+
+mod handlebars {
     use super::*;
-    use serde_json::json;
 
     #[test]
-    fn test_handlebars_setup() {
+    fn setup() {
         let template_str = "Hello, {{name}}!";
         let template_name = "test_template";
 
@@ -30,14 +30,18 @@ mod tests {
     }
 
     #[test]
-    fn test_extract_undefined_variables() {
+    fn extracts_undefined_variables() {
         let template_str = "{{name}} is learning {{language}} and {{framework}}!";
         let variables = extract_undefined_variables(template_str);
         assert_eq!(variables, vec!["name", "language", "framework"]);
     }
+}
+
+mod rendering {
+    use super::*;
 
     #[test]
-    fn test_render_template() {
+    fn substitutes_variables() {
         let template_str = "{{greeting}}, {{name}}!";
         let template_name = "test_template";
         let handlebars = handlebars_setup(template_str, template_name).unwrap();
@@ -49,9 +53,11 @@ mod tests {
             Err(e) => panic!("Template rendering failed: {}", e),
         }
     }
+}
 
+mod xml {
     #[test]
-    fn test_xml_template_has_no_markdown_fences_and_preserves_indentation() {
+    fn omits_markdown_fences_and_preserves_indentation() {
         use code2prompt_core::template::{handlebars_setup, render_template};
         let template_str = include_str!("../src/default_template_xml.hbs");
         let handlebars = handlebars_setup(template_str, "xml").unwrap();
@@ -88,7 +94,7 @@ fn main() {
     }
 
     #[test]
-    fn test_xml_template_ignores_markdown_codeblock_setting() {
+    fn ignores_markdown_codeblock_setting() {
         use code2prompt_core::template::{handlebars_setup, render_template};
         let template_str = include_str!("../src/default_template_xml.hbs");
         let handlebars = handlebars_setup(template_str, "xml").unwrap();

@@ -6,30 +6,29 @@ use std::fs;
 use std::path::Path;
 use tempfile::TempDir;
 
-#[cfg(test)]
-mod tests {
+fn create_test_project() -> TempDir {
+    let temp_dir = TempDir::new().unwrap();
+    let base_path = temp_dir.path();
+
+    // Create test directory structure
+    fs::create_dir_all(base_path.join("src")).unwrap();
+    fs::create_dir_all(base_path.join("tests")).unwrap();
+
+    // Create test files
+    fs::write(base_path.join("src/main.rs"), "fn main() {}").unwrap();
+    fs::write(base_path.join("src/lib.rs"), "pub mod utils;").unwrap();
+    fs::write(base_path.join("src/utils.rs"), "pub fn helper() {}").unwrap();
+    fs::write(base_path.join("tests/test_main.rs"), "#[test] fn test() {}").unwrap();
+    fs::write(base_path.join("README.md"), "# Test Project").unwrap();
+
+    temp_dir
+}
+
+mod selection {
     use super::*;
 
-    fn create_test_project() -> TempDir {
-        let temp_dir = TempDir::new().unwrap();
-        let base_path = temp_dir.path();
-
-        // Create test directory structure
-        fs::create_dir_all(base_path.join("src")).unwrap();
-        fs::create_dir_all(base_path.join("tests")).unwrap();
-
-        // Create test files
-        fs::write(base_path.join("src/main.rs"), "fn main() {}").unwrap();
-        fs::write(base_path.join("src/lib.rs"), "pub mod utils;").unwrap();
-        fs::write(base_path.join("src/utils.rs"), "pub fn helper() {}").unwrap();
-        fs::write(base_path.join("tests/test_main.rs"), "#[test] fn test() {}").unwrap();
-        fs::write(base_path.join("README.md"), "# Test Project").unwrap();
-
-        temp_dir
-    }
-
     #[test]
-    fn test_session_select_deselect_file() {
+    fn select_and_deselect_file() {
         let temp_dir = create_test_project();
         let config = Code2PromptConfig::builder()
             .path(temp_dir.path().to_path_buf())
@@ -56,7 +55,7 @@ mod tests {
     }
 
     #[test]
-    fn test_session_multiple_files() {
+    fn deselects_one_of_multiple_files() {
         let temp_dir = create_test_project();
         let config = Code2PromptConfig::builder()
             .path(temp_dir.path().to_path_buf())
@@ -87,7 +86,7 @@ mod tests {
     }
 
     #[test]
-    fn test_session_multiple_file_selection() {
+    fn multiple_file_selection() {
         let temp_dir = create_test_project();
         let config = Code2PromptConfig::builder()
             .path(temp_dir.path().to_path_buf())
@@ -108,7 +107,7 @@ mod tests {
     }
 
     #[test]
-    fn test_session_clear_user_actions() {
+    fn clear_user_actions() {
         let temp_dir = create_test_project();
         let config = Code2PromptConfig::builder()
             .path(temp_dir.path().to_path_buf())
@@ -130,9 +129,13 @@ mod tests {
         // After clearing user actions, files should be excluded by the exclude pattern
         assert!(session.get_selected_files().unwrap().is_empty());
     }
+}
+
+mod patterns {
+    use super::*;
 
     #[test]
-    fn test_session_add_patterns() {
+    fn add_patterns() {
         let temp_dir = create_test_project();
         let config = Code2PromptConfig::builder()
             .path(temp_dir.path().to_path_buf())
@@ -154,9 +157,13 @@ mod tests {
         assert_eq!(session.config.include_patterns[0], "*.rs");
         assert_eq!(session.config.exclude_patterns[0], "**/test*");
     }
+}
+
+mod paths {
+    use super::*;
 
     #[test]
-    fn test_session_relative_path_handling() {
+    fn relative_paths() {
         let temp_dir = create_test_project();
         let config = Code2PromptConfig::builder()
             .path(temp_dir.path().to_path_buf())
@@ -179,6 +186,10 @@ mod tests {
         assert_eq!(selected_files.len(), 1);
         assert_eq!(selected_files[0], main_rs_relative);
     }
+}
+
+mod git_diff {
+    use super::*;
 
     /// Regression test for https://github.com/mufeedvh/code2prompt/issues/176
     ///
@@ -186,7 +197,7 @@ mod tests {
     /// pruned down to only the files that actually changed between the two
     /// branches, the same way `--include` filters both the tree and content.
     #[test]
-    fn test_git_diff_branch_prunes_source_tree_to_changed_files() {
+    fn prunes_source_tree_to_changed_files() {
         use git2::{Repository, RepositoryInitOptions, Signature};
 
         let temp_dir = TempDir::new().unwrap();

@@ -1,13 +1,13 @@
 use code2prompt_core::path::{EntryMetadata, FileEntry};
 use code2prompt_core::sort::{FileSortMethod, sort_files, sort_tree};
 
-#[cfg(test)]
-mod tests {
+use termtree::Tree;
+
+mod files {
     use super::*;
-    use termtree::Tree;
 
     #[test]
-    fn test_sort_files_name_asc() {
+    fn name_asc() {
         // Create a vector of FileEntry objects
         let mut files = vec![
             FileEntry {
@@ -58,7 +58,7 @@ mod tests {
     }
 
     #[test]
-    fn test_sort_files_name_desc() {
+    fn name_desc() {
         // Create a vector of FileEntry objects
         let mut files = vec![
             FileEntry {
@@ -109,7 +109,7 @@ mod tests {
     }
 
     #[test]
-    fn test_sort_files_date_asc() {
+    fn date_asc() {
         // Create a vector of FileEntry objects
         let mut files = vec![
             FileEntry {
@@ -160,7 +160,7 @@ mod tests {
     }
 
     #[test]
-    fn test_sort_files_date_desc() {
+    fn date_desc() {
         // Create a vector of FileEntry objects
         let mut files = vec![
             FileEntry {
@@ -211,7 +211,7 @@ mod tests {
     }
 
     #[test]
-    fn test_sort_files_none() {
+    fn none() {
         // When sort method is None, the original order should be preserved.
         let original_paths = vec!["zeta.txt", "alpha.txt", "beta.txt"];
         let mut files: Vec<FileEntry> = original_paths
@@ -236,9 +236,13 @@ mod tests {
         let result: Vec<String> = files.iter().map(|f| f.path.clone()).collect();
         assert_eq!(result, original_paths);
     }
+}
+
+mod tree {
+    use super::*;
 
     #[test]
-    fn test_sort_tree_name_asc() {
+    fn name_asc() {
         // Build a simple tree with unsorted leaf nodes.
         let mut tree = Tree::new("root".to_string());
         tree.leaves.push(Tree::new("zeta".to_string()));
@@ -255,7 +259,7 @@ mod tests {
     }
 
     #[test]
-    fn test_sort_tree_name_desc() {
+    fn name_desc() {
         let mut tree = Tree::new("root".to_string());
         tree.leaves.push(Tree::new("alpha".to_string()));
         tree.leaves.push(Tree::new("zeta".to_string()));
@@ -270,7 +274,7 @@ mod tests {
     }
 
     #[test]
-    fn test_sort_tree_date_asc_falls_back_to_name() {
+    fn date_asc_falls_back_to_name() {
         // For directory trees, date-based sorting should fall back to name-based sorting.
         let mut tree = Tree::new("root".to_string());
         tree.leaves.push(Tree::new("delta".to_string()));
@@ -289,7 +293,7 @@ mod tests {
     }
 
     #[test]
-    fn test_sort_tree_none() {
+    fn none() {
         // If sort_method is None, the tree should remain in its original order.
         let mut tree = Tree::new("root".to_string());
         tree.leaves.push(Tree::new("zeta".to_string()));

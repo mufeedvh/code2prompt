@@ -1,11 +1,10 @@
 use code2prompt_core::util::strip_utf8_bom;
 
-#[cfg(test)]
-mod tests {
+mod utf8_bom {
     use super::*;
 
     #[test]
-    fn test_strip_utf8_bom_when_present() {
+    fn strips_prefix() {
         let input = b"\xEF\xBB\xBFHello, world!";
         let expected = b"Hello, world!";
         let output = strip_utf8_bom(input);
@@ -16,7 +15,7 @@ mod tests {
     }
 
     #[test]
-    fn test_strip_utf8_bom_when_not_present() {
+    fn leaves_unprefixed_input_unchanged() {
         let input = b"Hello, world!";
         let output = strip_utf8_bom(input);
         assert_eq!(
@@ -26,7 +25,7 @@ mod tests {
     }
 
     #[test]
-    fn test_strip_utf8_bom_empty_input() {
+    fn empty_input() {
         let input = b"";
         let output = strip_utf8_bom(input);
         assert_eq!(
@@ -36,7 +35,7 @@ mod tests {
     }
 
     #[test]
-    fn test_strip_utf8_bom_only_bom() {
+    fn only_bom() {
         let input = b"\xEF\xBB\xBF";
         let expected = b"";
         let output = strip_utf8_bom(input);
