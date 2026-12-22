@@ -133,16 +133,17 @@ line_numbers = true
 
     fs::write(&config_path, toml_content).expect("Should write config file");
 
-    // Change to the temp directory
-    let original_dir = std::env::current_dir().expect("Should get current dir");
-    std::env::set_current_dir(temp_dir.path()).expect("Should change dir");
+    fs::write(temp_dir.path().join("main.rs"), "fn main() {}").unwrap();
+    fs::write(temp_dir.path().join("other.py"), "print('excluded')").unwrap();
 
-    // Test that the config is loaded (we can't easily test the actual loading here
-    // without more complex setup, but we can test the file exists)
-    assert!(config_path.exists());
-
-    // Restore original directory
-    std::env::set_current_dir(original_dir).expect("Should restore dir");
+    // Only the child should change directories. Parallel tests share the parent's cwd.
+    let mut cmd = assert_cmd::cargo::cargo_bin_cmd!("code2prompt");
+    cmd.current_dir(temp_dir.path())
+        .arg(".")
+        .assert()
+        .success()
+        .stdout(contains("1 | fn main() {}"))
+        .stdout(contains("print('excluded')").not());
 }
 
 /// Test new Unix-style default behavior (stdout)
@@ -155,15 +156,12 @@ fn test_unix_style_default_stdout() {
         .expect("Should write test file");
 
     let mut cmd = assert_cmd::cargo::cargo_bin_cmd!("code2prompt");
-    let temp_path = temp_dir.path().to_path_buf();
-    cmd.arg(&temp_path)
+    cmd.current_dir(temp_dir.path())
+        .arg(temp_dir.path())
         .assert()
         .success()
         .stdout(contains("test.py"))
         .stdout(contains("print('Hello, World!')"));
-
-    // Keep temp_dir alive until the end
-    drop(temp_dir);
 }
 
 /// Test new clipboard flag
