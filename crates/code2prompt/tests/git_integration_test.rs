@@ -1,132 +1,121 @@
-//! Git integration tests for code2prompt
-//!
-//! This module tests git-related functionality including gitignore handling
-//! and git repository integration using rstest fixtures.
+//! Git repository discovery and ignore rules in generated prompts.
 
 mod common;
 
-use common::fixtures::*;
-use common::*;
-use log::debug;
-use predicates::prelude::*;
-use predicates::str::contains;
-use rstest::*;
+use common::fixtures::git_test_env;
+use common::{GitTestEnv, create_temp_file};
+use rstest::rstest;
 
-/// Test gitignore functionality - files should be ignored by default
-#[rstest]
-fn test_gitignore(git_test_env: GitTestEnv) {
-    let mut cmd = git_test_env.command();
-    cmd.assert().success();
+mod repository {
+    use super::*;
 
-    let output = git_test_env.read_output();
-    debug!("Test gitignore output:\n{}", output);
+    #[rstest]
+    fn initialized(git_test_env: GitTestEnv) {
+        assert!(git_test_env.dir.path().join(".git").is_dir());
+    }
 
-    // Should include files not in gitignore
-    assert!(contains("included.txt").eval(&output));
-    assert!(contains("Included file").eval(&output));
-
-    // Should exclude files in gitignore
-    assert!(contains("ignored.txt").not().eval(&output));
-    assert!(contains("Ignored file").not().eval(&output));
+    #[rstest]
+    fn respects_gitignore_by_default(git_test_env: GitTestEnv) {
+        let output = git_test_env.prompt(&[]);
+        assert!(output.contains("included.txt"));
+        assert!(output.contains("Included file"));
+        assert!(!output.contains("ignored.txt"));
+        assert!(!output.contains("Ignored file"));
+    }
 }
 
-/// Test --no-ignore flag - should include gitignored files
-#[rstest]
-fn test_gitignore_no_ignore(git_test_env: GitTestEnv) {
-    let mut cmd = git_test_env.command();
-    cmd.arg("--no-ignore").assert().success();
+mod no_ignore {
+    use super::*;
 
-    let output = git_test_env.read_output();
-    debug!("Test --no-ignore flag output:\n{}", output);
+    fn assert_git_rule_bypassed(env: &GitTestEnv, path: &str, content: &str) {
+        create_temp_file(env.dir.path(), path, content);
+        let filename = path.rsplit('/').next().unwrap();
 
-    // Should include all files when ignoring gitignore
-    assert!(contains("included.txt").eval(&output));
-    assert!(contains("Included file").eval(&output));
-    assert!(contains("ignored.txt").eval(&output));
-    assert!(contains("Ignored file").eval(&output));
-}
+        let default = env.prompt(&[]);
+        assert!(default.contains("Included file"));
+        assert!(!default.contains(filename), "{path} listed by default");
+        assert!(!default.contains(content), "{path} read by default");
 
-/// Test that git repository is properly initialized in fixture
-#[rstest]
-fn test_git_repo_initialization(git_test_env: GitTestEnv) {
-    // Verify that the git repository exists
-    let git_dir = git_test_env.dir.path().join(".git");
-    assert!(git_dir.exists(), "Git repository should be initialized");
-    assert!(git_dir.is_dir(), "Git directory should be a directory");
-}
+        let prompt = env.prompt(&["--no-ignore"]);
+        assert!(prompt.contains("Included file"));
+        assert!(prompt.contains(filename), "{path} missing from prompt");
+        assert!(prompt.contains(content), "{path} content missing");
+    }
 
-/// Test gitignore with different patterns
-#[rstest]
-#[case("*.log", "test.log", "Log file content")]
-#[case("build/", "build/output.txt", "Build output")]
-#[case("*.tmp", "temp.tmp", "Temporary content")]
-fn test_gitignore_patterns(
-    #[case] pattern: &str,
-    #[case] file_path: &str,
-    #[case] file_content: &str,
-) {
-    let env = GitTestEnv::new();
+    #[rstest]
+    fn includes_gitignored_files(git_test_env: GitTestEnv) {
+        let output = git_test_env.prompt(&["--no-ignore"]);
+        assert!(output.contains("included.txt"));
+        assert!(output.contains("Included file"));
+        assert!(output.contains("ignored.txt"));
+        assert!(output.contains("Ignored file"));
+    }
 
-    // Create the test file
-    create_temp_file(env.dir.path(), file_path, file_content);
+    #[rstest]
+    #[case::logs("*.log", "test.log", "Log file content")]
+    #[case::directory("build/", "build/output.txt", "Build output")]
+    #[case::temporary_files("*.tmp", "temp.tmp", "Temporary content")]
+    fn repository_patterns(
+        git_test_env: GitTestEnv,
+        #[case] pattern: &str,
+        #[case] path: &str,
+        #[case] content: &str,
+    ) {
+        create_temp_file(git_test_env.dir.path(), ".gitignore", pattern);
+        assert_git_rule_bypassed(&git_test_env, path, content);
+    }
 
-    // Create gitignore with the pattern
-    let gitignore_path = env.dir.path().join(".gitignore");
-    std::fs::write(&gitignore_path, pattern).expect("Failed to write gitignore");
+    #[rstest]
+    fn global_ignore(git_test_env: GitTestEnv) {
+        create_temp_file(git_test_env.home.path(), ".config/git/ignore", "*.dat");
+        assert_git_rule_bypassed(&git_test_env, "kept.dat", "Global ignored content");
+    }
 
-    let mut cmd = env.command();
-    cmd.assert().success();
+    #[rstest]
+    fn local_exclude(git_test_env: GitTestEnv) {
+        create_temp_file(
+            git_test_env.dir.path(),
+            ".git/info/exclude",
+            "local_only.txt",
+        );
+        assert_git_rule_bypassed(&git_test_env, "local_only.txt", "Local excluded content");
+    }
 
-    let output = env.read_output();
-    debug!("Test gitignore pattern '{}' output:\n{}", pattern, output);
+    #[rstest]
+    fn log_ignored_by_both_repository_and_user(git_test_env: GitTestEnv) {
+        create_temp_file(git_test_env.dir.path(), ".gitignore", "*.log");
+        create_temp_file(git_test_env.home.path(), ".config/git/ignore", "*.log");
+        assert_git_rule_bypassed(&git_test_env, "test.log", "Log file content");
+    }
 
-    // File should be ignored
-    assert!(
-        contains(file_content).not().eval(&output),
-        "File with pattern '{}' should be ignored",
-        pattern
-    );
+    #[rstest]
+    fn custom_global_excludes_file(git_test_env: GitTestEnv) {
+        let home = git_test_env.home.path();
+        create_temp_file(
+            home,
+            ".gitconfig",
+            "[core]\n    excludesFile = ~/custom-ignore",
+        );
+        create_temp_file(home, "custom-ignore", "*.log");
+        assert_git_rule_bypassed(&git_test_env, "debug.log", "Custom ignored content");
+    }
 
-    // Test with --no-ignore
-    let mut cmd_no_ignore = env.command();
-    cmd_no_ignore.arg("--no-ignore").assert().success();
+    #[rstest]
+    fn preserves_non_git_filters(git_test_env: GitTestEnv) {
+        let root = git_test_env.dir.path();
+        create_temp_file(root, ".ignore", "private.txt");
+        create_temp_file(root, "private.txt", "Private content");
+        create_temp_file(root, ".hidden", "Hidden content");
+        create_temp_file(root, "excluded.txt", "Explicitly excluded content");
 
-    let output_no_ignore = env.read_output();
-    assert!(
-        contains(file_content).eval(&output_no_ignore),
-        "File with pattern '{}' should be included with --no-ignore",
-        pattern
-    );
-}
-
-/// `--no-ignore` must also drop the user's global gitignore (`core.excludesFile`,
-/// default `$XDG_CONFIG_HOME/git/ignore`), not only the repository's `.gitignore`.
-/// HOME is pointed at a temp dir so the result does not depend on the developer's
-/// own global ignore file.
-#[test]
-fn test_no_ignore_disables_global_gitignore() {
-    let env = GitTestEnv::new();
-    let home = tempfile::tempdir().unwrap();
-    create_temp_file(home.path(), ".config/git/ignore", "*.dat");
-    create_temp_file(env.dir.path(), "kept.dat", "Global ignored content");
-
-    let mut cmd = env.command();
-    cmd.env("HOME", home.path()).env_remove("XDG_CONFIG_HOME");
-    cmd.assert().success();
-    let output = env.read_output();
-    assert!(
-        contains("Global ignored content").not().eval(&output),
-        "global ignore should apply without --no-ignore"
-    );
-
-    let mut cmd = env.command();
-    cmd.env("HOME", home.path())
-        .env_remove("XDG_CONFIG_HOME")
-        .arg("--no-ignore");
-    cmd.assert().success();
-    let output = env.read_output();
-    assert!(
-        contains("Global ignored content").eval(&output),
-        "--no-ignore should include files matched only by the global gitignore"
-    );
+        let prompt = git_test_env.prompt(&["--no-ignore", "--exclude", "excluded.txt"]);
+        assert!(prompt.contains("Ignored file"));
+        for content in [
+            "Private content",
+            "Hidden content",
+            "Explicitly excluded content",
+        ] {
+            assert!(!prompt.contains(content), "Unexpected content: {content}");
+        }
+    }
 }

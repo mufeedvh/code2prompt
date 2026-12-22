@@ -41,31 +41,35 @@ impl BasicTestEnv {
 /// Git-enabled test environment
 pub struct GitTestEnv {
     pub dir: TempDir,
-    output_file: String,
+    pub home: TempDir,
 }
 
 impl GitTestEnv {
     pub fn new() -> Self {
         super::init_logger();
         let dir = tempfile::tempdir().unwrap();
-        let _repo = git2::Repository::init(dir.path()).expect("Failed to initialize repository");
-        let output_file = dir.path().join("output.txt").to_str().unwrap().to_string();
-        GitTestEnv { dir, output_file }
+        git2::Repository::init(dir.path()).expect("Failed to initialize repository");
+        let home = tempfile::tempdir().unwrap();
+        Self { dir, home }
     }
 
-    pub fn command(&self) -> Command {
+    pub fn prompt(&self, args: &[&str]) -> String {
+        let home = self.home.path();
+        let output = home.join("output.txt");
         let mut cmd = assert_cmd::cargo::cargo_bin_cmd!("code2prompt");
-        cmd.arg(self.dir.path().to_str().unwrap())
+        cmd.env("HOME", home)
+            .env("USERPROFILE", home)
+            .env("XDG_CONFIG_HOME", home.join(".config"))
+            .env_remove("GIT_CONFIG_GLOBAL")
+            .env("GIT_CONFIG_SYSTEM", home.join("system.gitconfig"))
+            .arg(self.dir.path())
             .arg("--output-file")
-            .arg(&self.output_file)
-            .arg("--no-clipboard");
-        cmd
-    }
-
-    pub fn read_output(&self) -> String {
-        let file_path = self.dir.path().join("output.txt");
-        std::fs::read_to_string(&file_path)
-            .unwrap_or_else(|_| panic!("Failed to read output file: {:?}", file_path))
+            .arg(&output)
+            .arg("--no-clipboard")
+            .args(args)
+            .assert()
+            .success();
+        fs::read_to_string(output).expect("Failed to read generated prompt")
     }
 }
 
