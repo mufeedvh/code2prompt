@@ -21,9 +21,9 @@ use std::path::PathBuf;
 )]
 #[command(arg_required_else_help = true)]
 pub struct Cli {
-    /// Path to the codebase directory
-    #[arg(value_name = "PATH_TO_ANALYZE", default_value = ".")]
-    pub path: PathBuf,
+    /// Path to the codebase directory (defaults to the configured `path`, then ".")
+    #[arg(value_name = "PATH_TO_ANALYZE")]
+    pub path: Option<PathBuf>,
 
     /// Optional output file (use "-" for stdout)
     #[arg(short = 'O', long = "output-file", value_name = "FILE")]

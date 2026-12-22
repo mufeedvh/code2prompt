@@ -31,16 +31,13 @@ pub fn build_session(
 
     let cfg = base.map(|b| &b.config);
 
-    // Path: config path takes precedence if provided, otherwise CLI path
-    if let Some(c) = cfg {
-        if let Some(path) = &c.path {
-            configuration.path(PathBuf::from(path));
-        } else {
-            configuration.path(args.path.clone());
-        }
-    } else {
-        configuration.path(args.path.clone());
-    }
+    // Path: CLI overrides config, falling back to the current directory
+    let path = args
+        .path
+        .clone()
+        .or_else(|| cfg.and_then(|c| c.path.as_ref().map(PathBuf::from)))
+        .unwrap_or_else(|| PathBuf::from("."));
+    configuration.path(path);
 
     // Include/Exclude patterns:
     // If CLI provides any patterns, they override config patterns completely (to avoid conflicts)
