@@ -247,28 +247,71 @@ mod tests {
 
     // ~~~ Symlink Tests ~~~
 
-    // #[rstest]
-    // #[cfg(unix)] // Only run on Unix
-    // fn test_symlink_following_disabled_by_default(simple_dir_structure: TempDir) {
-    //     // Create a symlink to file1.txt
-    //     let link_path = simple_dir_structure.path().join("link_to_file");
-    //     std::os::unix::fs::symlink(simple_dir_structure.path().join("file1.txt"), &link_path)
-    //         .unwrap();
+    #[rstest]
+    #[cfg(unix)] // Only run on Unix
+    fn test_symlink_following_disabled_by_default(simple_dir_structure: TempDir) {
+        // Create a symlink to file1.txt
+        let link_path = simple_dir_structure.path().join("link_to_file");
+        std::os::unix::fs::symlink(simple_dir_structure.path().join("file1.txt"), &link_path)
+            .unwrap();
 
-    //     // Traverse with follow_symlinks=false (default)
-    //     let config = base_config(simple_dir_structure.path());
-    //     let (tree_str, files) = traverse_directory(&config, None).unwrap();
+        // Traverse with follow_symlinks=false (default)
+        let config = base_config(simple_dir_structure.path());
+        let (tree_str, files) = traverse_directory(&config, None).unwrap();
 
-    //     // 1. Symlink should appear in the tree (it's a directory entry)
-    //     assert!(tree_str.contains("link_to_file"));
+        // 1. Symlink should appear in the tree (it's a directory entry)
+        assert!(tree_str.contains("link_to_file"));
 
-    //     // 2. But its *content* (file1.txt's content) should NOT appear in `files`
-    //     //    because we didn't follow the symlink.
-    //     assert!(!file_exists(&files, "link_to_file"));
+        // 2. But its *content* (file1.txt's content) should NOT appear in `files`
+        //    because we didn't follow the symlink.
+        assert!(!file_exists(&files, "link_to_file"));
 
-    //     // 3. file1.txt should still exist independently
-    //     assert!(file_exists(&files, "file1.txt"));
-    // }
+        // 3. file1.txt should still exist independently
+        assert!(file_exists(&files, "file1.txt"));
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn test_symlink_to_file_outside_root_is_not_read_by_default() {
+        // Issue #354: a link inside the root to a file outside it
+        let outside = tempdir().unwrap();
+        let canary = outside.path().join("canary.txt");
+        fs::write(&canary, "OUTSIDE_CANARY_SECRET_CONTENT").unwrap();
+        let root = tempdir().unwrap();
+        fs::write(root.path().join("inside.txt"), "inside").unwrap();
+        std::os::unix::fs::symlink(&canary, root.path().join("link.txt")).unwrap();
+
+        let config = base_config(root.path());
+        let (_, files) = traverse_directory(&config, None).unwrap();
+
+        assert!(file_exists(&files, "inside.txt"));
+        assert!(!file_exists(&files, "link.txt"));
+        assert!(
+            files
+                .iter()
+                .all(|file| !file.code.contains("OUTSIDE_CANARY"))
+        );
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn test_symlink_to_file_is_read_when_following_is_enabled() {
+        let outside = tempdir().unwrap();
+        let target = outside.path().join("target.txt");
+        fs::write(&target, "FOLLOWED_TARGET_CONTENT").unwrap();
+        let root = tempdir().unwrap();
+        std::os::unix::fs::symlink(&target, root.path().join("link.txt")).unwrap();
+
+        let config = Code2PromptConfig::builder()
+            .path(root.path().to_path_buf())
+            .follow_symlinks(true)
+            .build()
+            .unwrap();
+        let (_, files) = traverse_directory(&config, None).unwrap();
+
+        let link = files.iter().find(|file| file.path.contains("link.txt"));
+        assert!(link.is_some_and(|file| file.code.contains("FOLLOWED_TARGET_CONTENT")));
+    }
 
     #[test]
     fn test_wrap_code_block_no_longer_adds_backtick_fences() {
