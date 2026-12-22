@@ -210,6 +210,57 @@ exclude_patterns = ["*.py"]
         .stdout(contains("print('Hello')"));
 }
 
+/// Writes a config whose `path` points at `configured/`, next to a sibling `requested/` dir
+fn setup_path_precedence_dir() -> TempDir {
+    let temp_dir = TempDir::new().expect("Should create temp dir");
+    let toml_content = r#"
+default_output = "stdout"
+path = "configured"
+"#;
+    fs::write(temp_dir.path().join(".c2pconfig"), toml_content).expect("Should write config file");
+
+    for (dir, file) in [
+        ("configured", "config_only.txt"),
+        ("requested", "requested_only.txt"),
+    ] {
+        let dir_path = temp_dir.path().join(dir);
+        fs::create_dir(&dir_path).expect("Should create dir");
+        fs::write(dir_path.join(file), "content").expect("Should write test file");
+    }
+    temp_dir
+}
+
+/// Test that an explicit CLI path overrides the configured `path`
+#[test]
+fn test_cli_path_overrides_config_path() {
+    let temp_dir = setup_path_precedence_dir();
+
+    let mut cmd = assert_cmd::cargo::cargo_bin_cmd!("code2prompt");
+    cmd.current_dir(temp_dir.path())
+        .arg("requested")
+        .arg("-O")
+        .arg("-")
+        .assert()
+        .success()
+        .stdout(contains("requested_only.txt"))
+        .stdout(contains("config_only.txt").not());
+}
+
+/// Test that the configured `path` is used when no CLI path is given
+#[test]
+fn test_config_path_used_without_cli_path() {
+    let temp_dir = setup_path_precedence_dir();
+
+    let mut cmd = assert_cmd::cargo::cargo_bin_cmd!("code2prompt");
+    cmd.current_dir(temp_dir.path())
+        .arg("-O")
+        .arg("-")
+        .assert()
+        .success()
+        .stdout(contains("config_only.txt"))
+        .stdout(contains("requested_only.txt").not());
+}
+
 /// Test configuration info messages
 #[test]
 fn test_config_info_messages() {
