@@ -2,7 +2,7 @@
 
 use crate::entity_map::{EntitySummary, summarize};
 use sem_core::model::entity::SemanticEntity;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt::Write;
 use std::path::Path;
 use tree_sitter::{Node, Tree};
@@ -67,13 +67,11 @@ fn collect_headers<'a>(
     let offsets: Vec<_> = std::iter::once(0)
         .chain(source.match_indices('\n').map(|(i, _)| i + 1))
         .collect();
-    let mut next_start = (0, 0);
+    let mut positions = SourcePositions::default();
     for entity in entities {
-        let Some(node) = declaration(tree.root_node(), source, &offsets, entity, &mut next_start)
+        let Some((node, header)) =
+            declaration(tree.root_node(), source, &offsets, entity, &mut positions)
         else {
-            continue;
-        };
-        let Some(header) = header_for_declaration(node, source) else {
             continue;
         };
         if let Some(signatures) = &mut signatures {
@@ -97,27 +95,51 @@ fn collect_headers<'a>(
     headers
 }
 
-// sem-core provides lines and exact source content, but no byte columns. Match
-// from left to right to distinguish identical declarations sharing a line.
+// sem-core provides exact text and lines, but no byte columns. A position
+// can only be claimed once, even when identical declarations share a line.
+#[derive(Default)]
+struct SourcePositions {
+    next: usize,
+    used: HashSet<usize>,
+}
+
 fn declaration<'a>(
     root: Node<'a>,
     source: &str,
     offsets: &[usize],
     entity: &SemanticEntity,
-    next_start: &mut (usize, usize),
-) -> Option<Node<'a>> {
+    positions: &mut SourcePositions,
+) -> Option<(Node<'a>, Header)> {
     let line = *offsets.get(entity.start_line.checked_sub(1)?)?;
     let end = offsets
         .get(entity.end_line)
         .copied()
         .unwrap_or(source.len());
-    let from = if next_start.0 == entity.start_line {
-        next_start.1
-    } else {
-        line
+    let text = entity.content.as_str();
+    let first_char = text.chars().next()?.len_utf8();
+    // Search forward in source order first. Retry earlier positions only
+    // when the extractor returned entities out of order.
+    let span = source.get(line..end)?;
+    let from = positions.next.saturating_sub(line).min(span.len());
+    let matches = |offset: usize| {
+        span[offset..]
+            .match_indices(text)
+            .map(move |(i, _)| line + offset + i)
     };
-    let start = from + source.get(from..end)?.find(&entity.content)?;
-    let stop = start + entity.content.len();
+    let forward = matches(from);
+    let earlier = matches(0).take_while(|&i| i < line + from);
+    forward.chain(earlier).find_map(|start| {
+        let node = declaration_at(root, start, start + text.len())?;
+        let header = header_for_declaration(node, source)?;
+        if !positions.used.insert(start) {
+            return None;
+        }
+        positions.next = start + first_char;
+        Some((node, header))
+    })
+}
+
+fn declaration_at(root: Node<'_>, start: usize, stop: usize) -> Option<Node<'_>> {
     let mut node = root.named_descendant_for_byte_range(start, stop)?;
     // Rust outer attributes are sibling nodes bundled into the entity content.
     if node.kind() == "source_file" || node.start_byte() != start || node.end_byte() != stop {
@@ -129,10 +151,6 @@ fn declaration<'a>(
     if node.start_byte() < start || node.end_byte() != stop || node.is_error() {
         return None;
     }
-    *next_start = (
-        entity.start_line,
-        start + entity.content.chars().next()?.len_utf8(),
-    );
     Some(node)
 }
 
@@ -283,5 +301,21 @@ mod tests {
         render_gap(&mut output, &mut open, "\n   omitted", 10, true);
         assert_eq!(output, "     |     …\n");
         assert_eq!(open, [100]);
+    }
+
+    #[test]
+    fn matches_reordered_entities_to_their_source_positions() {
+        let source = "fn first() { secret(); } fn second() { secret(); }";
+        let (mut entities, tree) = crate::entity_map::parse("lib.rs", source);
+        entities.reverse();
+        let (code, map) = render(source, &entities, tree.as_ref(), false, true);
+        assert_eq!(code.unwrap(), "fn first() {\n    …\nfn second() {\n    …\n");
+        assert_eq!(map.len(), 2);
+        for entity in map {
+            assert_eq!(
+                entity.signature.unwrap(),
+                format!("fn {}() {{", entity.name)
+            );
+        }
     }
 }

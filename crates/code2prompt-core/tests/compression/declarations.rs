@@ -4,6 +4,21 @@ use std::fs;
 use tempfile::TempDir;
 
 #[rstest]
+#[case::identical_methods(
+    "lib.rs",
+    "mod a { fn run() { secret(); } } mod b { fn run() { secret(); } }",
+    &["mod a {", "    fn run() {", "mod b {", "    fn run() {"],
+)]
+#[case::comment_before_declaration(
+    "app.ts",
+    "/* function late() { secret(); } */ function late() { secret(); }",
+    &["function late() {"],
+)]
+#[case::string_before_declaration(
+    "app.ts",
+    "log('function late() { secret(); }'); function late() { secret(); }",
+    &["function late() {"],
+)]
 #[case::rust(
     "lib.rs",
     "fn first() { secret(); } fn second() { secret(); }",
