@@ -276,7 +276,8 @@ mod tests {
         // Issue #354: a link inside the root to a file outside it
         let outside = tempdir().unwrap();
         let canary = outside.path().join("canary.txt");
-        fs::write(&canary, "OUTSIDE_CANARY_SECRET_CONTENT").unwrap();
+        let content = "OUTSIDE_CANARY_SECRET_CONTENT".repeat(512);
+        fs::write(&canary, content).unwrap();
         let root = tempdir().unwrap();
         fs::write(root.path().join("inside.txt"), "inside").unwrap();
         std::os::unix::fs::symlink(&canary, root.path().join("link.txt")).unwrap();
@@ -309,7 +310,7 @@ mod tests {
             .unwrap();
         let (_, files) = traverse_directory(&config, None).unwrap();
 
-        let link = files.iter().find(|file| file.path.contains("link.txt"));
+        let link = files.iter().find(|file| file.path == "link.txt");
         assert!(link.is_some_and(|file| file.code.contains("FOLLOWED_TARGET_CONTENT")));
     }
 
