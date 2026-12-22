@@ -120,7 +120,7 @@ pub struct Cli {
     #[clap(long, hide = true)]
     pub no_clipboard: bool,
 
-    /// Skip .gitignore rules
+    /// Skip Git ignore rules from .gitignore, .git/info/exclude, and global Git excludes
     #[clap(long)]
     pub no_ignore: bool,
 

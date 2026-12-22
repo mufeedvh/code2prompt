@@ -69,7 +69,8 @@ pub struct Code2PromptConfig {
     /// Default: `false`
     pub hidden: bool,
 
-    /// If true, .gitignore rules will be ignored.
+    /// Skip Git ignore rules from `.gitignore`, `.git/info/exclude`, and global Git excludes.
+    /// Rules in `.ignore` still apply.
     pub no_ignore: bool,
 
     /// Defines the sorting method for files.
