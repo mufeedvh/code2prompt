@@ -246,3 +246,27 @@ fn test_various_text_formats() {
     // All text formats should be included
     assert_eq!(files.len(), 5);
 }
+
+#[test]
+fn test_valid_utf8_file_containing_replacement_character_is_kept() {
+    let temp_dir = TempDir::new().unwrap();
+    let base_path = temp_dir.path();
+    // Valid UTF-8 that literally contains U+FFFD, e.g. a lexer or decoder source file.
+    fs::write(
+        base_path.join("decoder.rs"),
+        "const REPLACEMENT: char = '\u{FFFD}';\n",
+    )
+    .unwrap();
+
+    let config = Code2PromptConfig::builder()
+        .path(base_path.to_path_buf())
+        .build()
+        .unwrap();
+    let (_, files) = traverse_directory(&config, None).unwrap();
+
+    assert!(
+        files.iter().any(|f| f.path == "decoder.rs"),
+        "valid UTF-8 file was dropped: {:?}",
+        files.iter().map(|f| &f.path).collect::<Vec<_>>()
+    );
+}

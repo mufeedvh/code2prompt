@@ -265,8 +265,11 @@ fn process_single_file(file_info: &FileToProcess, config: &Code2PromptConfig) ->
     // Wrap code block
     let code_block = wrap_code_block(&code, config.line_numbers);
 
-    // Filter empty or invalid files
-    if code.trim().is_empty() || code.contains(char::REPLACEMENT_CHARACTER) {
+    // Filter empty files and files that were not valid text. A U+FFFD only signals bad
+    // decoding when the source bytes were not valid UTF-8; a valid file may contain it literally.
+    let had_decoding_errors =
+        code.contains(char::REPLACEMENT_CHARACTER) && std::str::from_utf8(clean_bytes).is_err();
+    if code.trim().is_empty() || had_decoding_errors {
         debug!("Excluded file (empty or invalid UTF-8): {}", path.display());
         return None;
     }
