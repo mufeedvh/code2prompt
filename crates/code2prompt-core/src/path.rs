@@ -1,5 +1,4 @@
 //! This module contains the functions for traversing the directory and processing the files.
-use crate::compression::{compress_to_signatures, is_compressible_extension, render_compressed};
 use crate::configuration::Code2PromptConfig;
 use crate::entity_map::{EntitySummary, extract_entities};
 use crate::file_processor;
@@ -80,6 +79,8 @@ pub fn traverse_directory(
     config: &Code2PromptConfig,
     selection_engine: Option<&mut crate::selection::SelectionEngine>,
 ) -> Result<(String, Vec<FileEntry>)> {
+    config.validate_features()?;
+
     // Phase 1: Discovery - Build tree and collect files to process
     let (tree, files_to_process) = discover_files(config, selection_engine)?;
 
@@ -285,28 +286,11 @@ fn process_single_file(file_info: &FileToProcess, config: &Code2PromptConfig) ->
         relative_path.to_string_lossy().to_string()
     };
 
-    // Entities come from the unwrapped source, before any compression or line
-    // numbering. Extraction is a no-op without the `entity-map` feature.
-    let compress_file = config.compress && is_compressible_extension(extension);
-    let entities = if config.entity_map || compress_file {
-        extract_entities(&file_path, &code)
-    } else {
-        Vec::new()
-    };
-
-    // Wrap code block. A compressible file with entities is replaced by its
-    // signatures; line numbers stay tied to the original source lines.
-    let compressed = compress_file
-        .then(|| compress_to_signatures(&code, &entities))
-        .flatten();
-    let code_block = match compressed {
-        Some(lines) => render_compressed(&lines, config.line_numbers),
-        None => wrap_code_block(&code, config.line_numbers),
-    };
+    let (compressed, entities) = prepare_source(&file_path, &code, config);
+    let code_block = compressed.unwrap_or_else(|| wrap_code_block(&code, config.line_numbers));
 
     // Cache the formatted content's tokens during parallel file processing so
     // prompt estimates include line numbers without tokenizing the full output.
-    // This counts the compressed text when `compress` applied.
     let token_count = count_tokens(&code_block, &config.encoding);
 
     // Get modification time if date sorting is requested
@@ -333,14 +317,33 @@ fn process_single_file(file_info: &FileToProcess, config: &Code2PromptConfig) ->
         token_count,
         metadata: EntryMetadata::from(metadata),
         mod_time,
-        // Entities feed the `code_map` outline only when requested; with just
-        // `compress` they were used for the signatures and are not kept.
-        entities: if config.entity_map {
-            entities
-        } else {
-            Vec::new()
-        },
+        entities,
     })
+}
+
+fn prepare_source(
+    path: &str,
+    source: &str,
+    config: &Code2PromptConfig,
+) -> (Option<String>, Vec<EntitySummary>) {
+    #[cfg(feature = "entity-map")]
+    if config.compress && crate::compression::is_compressible(path) {
+        let (entities, tree) = crate::entity_map::parse(path, source);
+        return crate::compression::render(
+            source,
+            &entities,
+            tree.as_ref(),
+            config.line_numbers,
+            config.entity_map,
+        );
+    }
+
+    let entities = if config.entity_map {
+        extract_entities(path, source)
+    } else {
+        Vec::new()
+    };
+    (None, entities)
 }
 
 /// Phase 3: Assembly - Sort results and return

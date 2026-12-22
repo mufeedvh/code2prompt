@@ -262,15 +262,7 @@ impl Code2PromptSession {
 
     /// Loads the codebase data (source tree and file list) into the session.
     pub fn load_codebase(&mut self) -> Result<()> {
-        // Checked here rather than in traversal: without the feature, entity
-        // extraction is a silent no-op, which would ship full files where the
-        // caller asked for signatures.
-        if self.config.compress && !cfg!(feature = "entity-map") {
-            anyhow::bail!(
-                "`compress` needs code2prompt built with the `entity-map` feature \
-                 (rebuild with `--features entity-map`)"
-            );
-        }
+        self.config.validate_features()?;
 
         // When comparing two branches, restrict both the source tree and the
         // file content to only the files that actually changed, mirroring
@@ -399,6 +391,7 @@ impl Code2PromptSession {
     /// Renders the final prompt given a template context. Returns both
     /// the rendered prompt and its estimated token count.
     pub fn render_prompt(&self, template_context: &TemplateContext) -> Result<RenderedPrompt> {
+        self.config.validate_features()?;
         // ~~~ Template selection ~~~
         let mut template_str = self.config.template_str.clone();
         let mut template_name = self.config.template_name.clone();
