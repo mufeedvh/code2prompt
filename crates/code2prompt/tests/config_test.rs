@@ -261,6 +261,21 @@ fn test_config_path_used_without_cli_path() {
         .stdout(contains("requested_only.txt").not());
 }
 
+#[test]
+fn test_explicit_dot_overrides_config_path() {
+    let temp_dir = setup_path_precedence_dir();
+
+    let mut cmd = assert_cmd::cargo::cargo_bin_cmd!("code2prompt");
+    cmd.current_dir(temp_dir.path())
+        .arg(".")
+        .arg("-O")
+        .arg("-")
+        .assert()
+        .success()
+        .stdout(contains("requested_only.txt"))
+        .stdout(contains("config_only.txt"));
+}
+
 /// Test configuration info messages
 #[test]
 fn test_config_info_messages() {
