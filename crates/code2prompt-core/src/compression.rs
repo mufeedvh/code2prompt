@@ -185,6 +185,8 @@ fn header_for_declaration(node: Node<'_>, source: &str) -> Option<Header> {
 
 fn body_node(node: Node<'_>) -> Option<Node<'_>> {
     let declaration = match node.kind() {
+        // TypeScript stores the aliased type in the same field as a variable initializer.
+        "type_alias_declaration" => return None,
         "decorated_definition" => node.child_by_field_name("definition")?,
         "lexical_declaration" | "variable_declaration" => node.named_child(0)?,
         "call_expression" => {

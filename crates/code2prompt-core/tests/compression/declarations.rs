@@ -116,3 +116,22 @@ fn preserves_nested_scopes_and_original_positions() {
         "     | …\n   3 | def outer():\n   4 |     def inner():\n     |         …\n   8 | def other():\n     |     …\n"
     );
 }
+
+#[rstest]
+#[case::primitive("app.ts", "export type Id = string;")]
+#[case::object("app.ts", "type Point = { x: number; y: number };")]
+#[case::union("app.ts", "type Result = 'ok' | 'error';")]
+#[case::generic("app.ts", "type Pair<T> = [T, T];")]
+#[case::rust("lib.rs", "pub type Id = u64;")]
+#[case::rust_generic("lib.rs", "type Pair<T> = (T, T);")]
+fn preserves_type_aliases_in_code_and_map(#[case] path: &str, #[case] alias: &str) {
+    let dir = TempDir::new().unwrap();
+    fs::write(dir.path().join(path), alias).unwrap();
+    let mut s = session(&dir, true);
+    s.config.entity_map = true;
+    s.load_codebase().unwrap();
+
+    assert_eq!(file_code(&s, path).trim_end(), alias);
+    let entities = &s.data.files.as_ref().unwrap()[0].entities;
+    assert_eq!(entities[0].signature.as_deref(), Some(alias));
+}
