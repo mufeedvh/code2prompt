@@ -109,6 +109,8 @@ fn discover_files(
     let walker = WalkBuilder::new(&canonical_root_path)
         .hidden(!config.hidden)
         .git_ignore(!config.no_ignore)
+        .git_global(!config.no_ignore)
+        .git_exclude(!config.no_ignore)
         .follow_links(config.follow_symlinks)
         .build()
         .filter_map(|entry| entry.ok());
