@@ -64,6 +64,15 @@ pub struct Code2PromptConfig {
     /// Default: `false`
     pub entity_map: bool,
 
+    /// If true, each file that has entities is replaced in the prompt by its
+    /// signature lines (nested by containment, `…` for elided bodies); files
+    /// without entities keep their full contents. Token counts reflect the
+    /// compressed text. Requires the `entity-map` build feature: without it,
+    /// `Code2PromptSession::load_codebase` returns an error.
+    ///
+    /// Default: `false`
+    pub compress: bool,
+
     /// Include hidden files and directories in processing.
     /// 
     /// Default: `false`

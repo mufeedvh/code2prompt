@@ -348,6 +348,7 @@ impl From<&PyCode2PromptConfig> for Code2PromptConfig {
             no_codeblock: value.no_codeblock,
             follow_symlinks: value.follow_symlinks,
             entity_map: false,
+            compress: false,
             hidden: value.hidden,
             no_ignore: value.no_ignore,
             sort_method: value.sort_method.map(Into::into),
