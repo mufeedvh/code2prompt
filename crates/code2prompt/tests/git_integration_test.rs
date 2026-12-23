@@ -119,3 +119,55 @@ mod no_ignore {
         }
     }
 }
+
+mod branch_comparison {
+    use super::*;
+    use git2::{Repository, Signature};
+
+    fn commit(repo: &Repository, branch: &str, path: &str, message: &str) {
+        let mut index = repo.index().unwrap();
+        index.add_path(std::path::Path::new(path)).unwrap();
+        let tree = repo.find_tree(index.write_tree().unwrap()).unwrap();
+        let signature = Signature::now("Test", "test@example.com").unwrap();
+        let parent = repo
+            .revparse_single("main")
+            .ok()
+            .map(|base| base.peel_to_commit().unwrap());
+        repo.commit(
+            Some(&format!("refs/heads/{branch}")),
+            &signature,
+            &signature,
+            message,
+            &tree,
+            &parent.iter().collect::<Vec<_>>(),
+        )
+        .unwrap();
+    }
+
+    #[rstest]
+    #[case::markdown("markdown")]
+    #[case::xml("xml")]
+    fn default_template_contains_diff_and_log(
+        git_test_env: GitTestEnv,
+        #[case] output_format: &str,
+    ) {
+        let root = git_test_env.dir.path();
+        let repo = Repository::open(root).unwrap();
+        create_temp_file(root, "app.py", "VALUE = 1");
+        commit(&repo, "main", "app.py", "Add the value");
+        create_temp_file(root, "app.py", "VALUE = 2");
+        commit(&repo, "feature", "app.py", "Raise the value");
+
+        let format = ["--output-format", output_format];
+        let diff = ["--git-diff-branch", "main", "feature"];
+        let log = ["--git-log-branch", "main", "feature"];
+
+        let prompt = git_test_env.prompt(&[&format[..], &diff[..], &log[..]].concat());
+        assert!(prompt.contains("-VALUE = 1\n+VALUE = 2"), "{prompt}");
+        assert!(prompt.contains(" - Raise the value"), "{prompt}");
+
+        let prompt = git_test_env.prompt(&[&format[..], &log[..]].concat());
+        assert!(!prompt.contains("-VALUE = 1"), "{prompt}");
+        assert!(prompt.contains(" - Raise the value"), "{prompt}");
+    }
+}
