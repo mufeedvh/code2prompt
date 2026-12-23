@@ -513,14 +513,14 @@ impl Model {
 
             Message::AnalysisComplete(results) => {
                 new_model.prompt_output.analysis_in_progress = false;
-                // Store the complete RenderedPrompt from the Core (Single Source of Truth)
-                new_model.prompt_output.result = Some(results.rendered.clone());
+                new_model.statistics.extension_stats = results.extension_stats;
                 new_model.statistics.token_map_entries = results.token_map_entries;
                 // Reset output scroll so the new content starts at the top.
                 new_model.prompt_output.output_scroll = 0;
 
                 let tokens = results.rendered.token_count;
                 let file_count = results.rendered.files.len();
+                new_model.prompt_output.result = Some(results.rendered);
                 new_model.status_message =
                     format!("Analysis complete! {} tokens, {} files", tokens, file_count);
                 (new_model, Cmd::None)

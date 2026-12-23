@@ -1,6 +1,6 @@
 //! Statistics by extension widget for displaying extension-based histogram.
 
-use crate::model::{Model, StatisticsState};
+use crate::model::Model;
 use crate::utils::format_number;
 use ratatui::{
     prelude::*,
@@ -35,9 +35,9 @@ impl<'a> StatefulWidget for StatisticsByExtensionWidget<'a> {
 
         let title = "📁 By Extension";
 
-        if self.model.statistics.token_map_entries.is_empty() {
+        if self.model.statistics.extension_stats.is_empty() {
             let placeholder_text = if self.model.prompt_output.result.is_some() {
-                "\nNo token map data available.\n\nPress Enter to re-run analysis."
+                "\nNo extension data available.\n\nPress Enter to re-run analysis."
             } else {
                 "\nRun analysis first to see token breakdown by file extension.\n\nPress Enter to run analysis."
             };
@@ -59,16 +59,7 @@ impl<'a> StatefulWidget for StatisticsByExtensionWidget<'a> {
             return;
         }
 
-        // Use contextual analysis for accurate stats (post-generation context)
-        let ext_vec = if let Some(rendered) = &self.model.prompt_output.result {
-            self.model
-                .session
-                .contextual_analysis(rendered)
-                .map(|analysis| StatisticsState::aggregate_by_extension(&analysis))
-                .unwrap_or_default()
-        } else {
-            Vec::new()
-        };
+        let ext_vec = &self.model.statistics.extension_stats;
 
         // Get total_tokens from the real RenderedPrompt for percentage calculations
         let total_tokens = self

@@ -406,6 +406,7 @@ dependencies = [
  "ignore",
  "indicatif",
  "inquire",
+ "libc",
  "log",
  "predicates",
  "ratatui",

@@ -1,5 +1,5 @@
 //! Statistics overview widget for displaying analysis summary.
-use crate::model::{Model, StatisticsState};
+use crate::model::Model;
 use crate::utils::format_number;
 use ratatui::{
     prelude::*,
@@ -88,9 +88,8 @@ impl<'a> Widget for StatisticsOverviewWidget<'a> {
             ),
         );
 
-        let mut session_clone = self.model.session.clone();
-        let selected_count = StatisticsState::count_selected_files(&mut session_clone);
-        let eligible_count = StatisticsState::count_total_files(&self.model.file_tree_nodes);
+        let selected_count = self.model.statistics.selected_count;
+        let eligible_count = self.model.statistics.eligible_count;
         let total_files = self
             .model
             .prompt_output
