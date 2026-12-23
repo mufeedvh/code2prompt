@@ -107,10 +107,10 @@ code2prompt путь/к/кодовой/базе -F JSON
 code2prompt путь/к/кодовой/базе --diff -t templates/write-git-commit.hbs
 ```
 
-Генерация Pull Request с сравнением веток (для проиндексированных файлов):
+Чтобы подготовить описание пул-реквеста, сравните ветки `main` и `development`. Передайте каждой опции имена двух веток как отдельные аргументы. Путь к шаблону указан относительно корня репозитория code2prompt.
 
 ```sh
-code2prompt путь/к/кодовой/базе --git-diff-branch 'main, development' --git-log-branch 'main, development' -t templates/write-github-pull-request.hbs
+code2prompt путь/к/кодовой/базе --git-diff-branch main development --git-log-branch main development -t crates/code2prompt-core/templates/write-github-pull-request.hbs
 ```
 
 Добавление номеров строк к блокам кода:
