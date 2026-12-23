@@ -1,0 +1,204 @@
+---
+title: "Découvrir la compression et les cartes d’entités avec Code2Prompt"
+description: "Découvrez quand raccourcir un prompt par compression et quand y ajouter un index des définitions avec une carte d’entités."
+---
+
+import { Card, FileTree, LinkCard } from "@astrojs/starlight/components";
+
+<Card title="Présentation du tutoriel">
+  La **compression** raccourcit le prompt en conservant les en-têtes des fonctions et en omettant leur corps. Une **carte d’entités** répertorie les fonctions, classes et méthodes par fichier et numéro de ligne. Vous allez essayer les deux options sur un petit projet et comparer les résultats.
+</Card>
+
+---
+
+## Prérequis
+
+Vérifiez que votre version de `code2prompt` a été compilée **avec la prise en charge de sem**. Code2Prompt utilise [sem-core](https://github.com/Ataraxy-Labs/sem) pour analyser localement la structure du code. Vous n’avez pas besoin d’installer sem séparément.
+
+<LinkCard title="Guide d’installation" href="/fr/docs/how_to/install/" />
+
+Pour compiler l’outil avec sem, installez Git et Rust avec Cargo, puis exécutez la commande suivante. La fonctionnalité de compilation `entity-map` active les **deux** options `--compress` et `--entity-map`.
+
+```bash
+cargo install --git https://github.com/mufeedvh/code2prompt \
+  --locked --features entity-map code2prompt
+```
+
+Vous utiliserez Bash pour créer les fichiers d’exemple. Vous pouvez suivre ce tutoriel sans Python ni assistant IA.
+
+---
+
+## Préparation de l’environnement
+
+Créons un petit projet avec trois fonctions réparties dans deux fichiers. Le premier prépare le texte pour l’analyse. Le second compte les mots.
+
+### Création de l’arborescence de test
+
+Exécutez ce script dans un répertoire vide.
+
+```bash
+mkdir sem_demo
+
+cat > sem_demo/text.py <<'PY'
+def split_words(text: str) -> list[str]:
+    cleaned = text.strip()
+    lowered = cleaned.lower()
+    return lowered.split()
+PY
+
+cat > sem_demo/stats.py <<'PY'
+from text import split_words
+
+def count_words(text: str) -> int:
+    words = split_words(text)
+    return len(words)
+
+def count_unique_words(text: str) -> int:
+    words = split_words(text)
+    unique = set(words)
+    return len(unique)
+PY
+```
+
+Vous devriez obtenir l’arborescence suivante.
+
+<FileTree>
+- sem_demo
+  - stats.py
+  - text.py
+</FileTree>
+
+Pour toutes les commandes suivantes, restez dans le répertoire qui contient `sem_demo`.
+
+---
+
+## Utilisation générale de `code2prompt`
+
+Par défaut, Code2Prompt génère un prompt avec l’arborescence et le contenu des fichiers sélectionnés. L’arborescence indique **quels fichiers existent**. Pour savoir quelles fonctions chacun définit, il faut généralement en lire le contenu.
+
+## Utiliser la compression et les cartes d’entités
+
+Regardez la première ligne d’une fonction de `stats.py`.
+
+```python
+def count_words(text: str) -> int:
+```
+
+C’est la **signature** de la fonction. Elle indique son nom, le paramètre accepté et le type de la valeur renvoyée. Les lignes indentées qui suivent forment le **corps** de la fonction et décrivent son fonctionnement.
+
+- `--compress` conserve les signatures et remplace le code omis par `…`. Les fichiers sur disque restent intacts.
+- `--entity-map` répertorie chaque définition reconnue, appelée **entité**, sous le chemin de son fichier. Le modèle Markdown par défaut place cet index avant le code source.
+
+### Cas 1 – Comportement par défaut
+
+Commencez par le prompt complet pour avoir un point de comparaison.
+
+```bash
+code2prompt sem_demo
+```
+
+#### Résultat
+
+Les deux fichiers apparaissent en entier. Repérez `count_unique_words` dans `stats.py`.
+
+```python
+def count_unique_words(text: str) -> int:
+    words = split_words(text)
+    unique = set(words)
+    return len(unique)
+```
+
+Vous voyez précisément comment la fonction élimine les doublons. Si vous cherchez simplement quelles fonctions acceptent du texte, vous pouvez passer ces détails.
+
+---
+
+### Cas 2 – Conserver uniquement les signatures
+
+```bash
+code2prompt sem_demo --compress
+```
+
+#### Résultat
+
+Comparez ce passage de `stats.py` avec la sortie précédente.
+
+```text
+…
+def count_words(text: str) -> int:
+    …
+def count_unique_words(text: str) -> int:
+    …
+```
+
+Vous pouvez comparer les deux fonctions d’un coup d’œil. Elles acceptent une chaîne de caractères et renvoient un entier. Cette vue masque les détails comme l’appel à `set`, ce qui facilite la découverte d’une API. Les fichiers sans déclaration exploitable peuvent encore apparaître en entier.
+
+Si l’outil refuse `--compress` ou signale une fonctionnalité manquante, vérifiez les [prérequis](#prérequis). La présence de l’option dans `--help` ne suffit pas à confirmer la prise en charge de sem.
+
+---
+
+### Cas 3 – Repérer les fonctions avec une carte d’entités
+
+Où est définie `split_words` ? Essayez de la localiser sans faire défiler le code.
+
+```bash
+code2prompt sem_demo --entity-map
+```
+
+#### Résultat
+
+Une nouvelle section **Code Map** apparaît entre l’arborescence et le code source.
+
+```text
+Code Map:
+
+`stats.py`:
+  - function count_words `def count_words(text: str) -> int:` (lines 3-5)
+  - function count_unique_words `def count_unique_words(text: str) -> int:` (lines 7-10)
+
+`text.py`:
+  - function split_words `def split_words(text: str) -> list[str]:` (lines 1-4)
+```
+
+Les deux vues affichent la signature de `split_words`. La carte précise aussi que la fonction occupe les lignes 1 à 4 de `text.py`.
+
+Comparez les estimations du nombre de tokens pour les trois commandes.
+
+| Option | Contenu du prompt | Tokens estimés |
+| --- | --- | ---: |
+| Par défaut | Code source complet | 113 |
+| `--compress` | Signatures sans le corps des fonctions | 70 |
+| `--entity-map` | Index suivi du code source complet | 200 |
+
+Ici, la compression économise 43 tokens. La carte en ajoute 87, car le modèle par défaut inclut l’index et tout le code source.
+
+---
+
+## Quand utiliser chaque option ?
+
+Les deux options affichent les signatures des fonctions. Le choix dépend de ce que vous souhaitez en faire.
+
+### Comparer le code de plusieurs fichiers avec `--compress`
+
+Une seule fonction très longue peut occuper davantage de place dans le prompt que toutes les signatures du fichier réunies. La compression permet d’explorer une plus grande partie du projet dans la même fenêtre de contexte.
+
+Utilisez cette vue pour découvrir les opérations d’un module, comparer les noms de fonctions similaires entre modules ou trouver du code réutilisable. La signature indique les entrées acceptées. Pour vérifier leur traitement, consultez le corps de la fonction.
+
+### Naviguer dans le code avec `--entity-map`
+
+L’arborescence indique quels fichiers existent. La carte d’entités détaille les fonctions, classes et méthodes de chaque fichier et précise les lignes qu’elles occupent.
+
+C’est utile quand plusieurs fichiers définissent des méthodes du même nom ou lors d’une revue qui touche plusieurs modules. Demandez à votre assistant de citer chaque définition évoquée, puis ouvrez les lignes correspondantes dans votre éditeur pour vérifier sa réponse.
+
+Le modèle par défaut conserve tout le code source sous l’index. Ce contexte facilite l’examen de l’implémentation, mais allonge le prompt.
+
+---
+
+## Résumé
+
+| Que cherchez-vous à savoir ? | Quelle vue choisir ? |
+| --- | --- |
+| Que propose le projet ? | `--compress` pour un aperçu concis des signatures |
+| Où chaque fonction ou classe est-elle définie ? | `--entity-map` pour les chemins et les plages de lignes |
+| Comment fonctionne une fonction ? | Le code source complet, avec la carte pour vous orienter si besoin |
+
+Essayez les deux options sur un répertoire de votre projet. Choisissez une question et déterminez quelle quantité de code vous devez lire pour y répondre.

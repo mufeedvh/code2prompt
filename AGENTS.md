@@ -25,7 +25,8 @@ Skills CLI discovery. The installable user skill lives in `skills/code2prompt/`.
 - `crates/code2prompt/**` → `verify-cli`
 - `crates/code2prompt-python/**` → `verify-python`
 - `website/**` → `verify-website`
-- Public behavior/docs/comments → `documentation`
+- Public behavior, API docs, README files, and comments → `documentation`
+- Website documentation and navigation → `code2prompt-doc` + `verify-website`
 
 A change can require several verification skills. Root `cargo test` does not exercise
 the Python bindings.

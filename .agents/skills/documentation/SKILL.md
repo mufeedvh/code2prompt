@@ -1,11 +1,13 @@
 ---
 name: documentation
-description: Update code2prompt documentation when public behavior or architecture changes.
+description: Maintain code comments, API documentation, README files, and documentation consistency when code2prompt behavior or architecture changes.
 metadata:
   internal: true
 ---
 
 # Documentation
+
+For website content, structure, navigation, and translations, use `code2prompt-doc`.
 
 Update docs when a change affects public APIs, CLI flags/defaults/output, configuration,
 template variables, feature flags, installation, or user workflows.
