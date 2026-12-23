@@ -82,10 +82,10 @@ Gitコミットメッセージ（ステージングされたファイルに対�
 code2prompt path/to/codebase --diff -t templates/write-git-commit.hbs
 ```
 
-Pull Requestをブランチ比較（ステージングされたファイルに対して）で生成する:
+プルリクエストの説明文を作成するには、`main` と `development` を比較します。各オプションに 2 つのブランチ名を別々の引数として渡してください。テンプレートのパスは code2prompt リポジトリのルートからの相対パスです。
 
 ```sh
-code2prompt path/to/codebase --git-diff-branch 'main, development' --git-log-branch 'main, development' -t templates/write-github-pull-request.hbs
+code2prompt path/to/codebase --git-diff-branch main development --git-log-branch main development -t crates/code2prompt-core/templates/write-github-pull-request.hbs
 ```
 
 ソースコードブロックに行番号を追加する:

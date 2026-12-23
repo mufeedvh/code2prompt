@@ -106,10 +106,10 @@ Git‑Commit‑Nachricht generieren (für gestagte Dateien):
 code2prompt pfad/zur/codebase --diff -t templates/write-git-commit.hbs
 ```
 
-Pull‑Request mit Branch‑Vergleich generieren (für gestagte Dateien):
+Vergleiche `main` und `development`, um eine Pull-Request-Beschreibung vorzubereiten. Übergib die beiden Branch-Namen für jede Option als separate Argumente. Der Vorlagenpfad ist relativ zum Stammverzeichnis des code2prompt-Repositorys.
 
 ```sh
-code2prompt pfad/zur/codebase --git-diff-branch 'main, development' --git-log-branch 'main, development' -t templates/write-github-pull-request.hbs
+code2prompt pfad/zur/codebase --git-diff-branch main development --git-log-branch main development -t crates/code2prompt-core/templates/write-github-pull-request.hbs
 ```
 
 Zeilennummern zu Quellcode‑Blöcken hinzufügen:

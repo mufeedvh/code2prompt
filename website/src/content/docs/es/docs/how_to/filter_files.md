@@ -82,10 +82,10 @@ Generar un mensaje de commit de Git (para archivos en staging):
 code2prompt path/to/codebase --diff -t templates/write-git-commit.hbs
 ```
 
-Generar una solicitud de Pull Request con comparación de ramas (para archivos en staging):
+Para redactar la descripción de una solicitud de incorporación de cambios, compara `main` y `development`. Pasa los nombres de las dos ramas como argumentos separados a cada opción. La ruta de la plantilla es relativa a la raíz del repositorio de code2prompt.
 
 ```sh
-code2prompt path/to/codebase --git-diff-branch 'main, development' --git-log-branch 'main, development' -t templates/write-github-pull-request.hbs
+code2prompt path/to/codebase --git-diff-branch main development --git-log-branch main development -t crates/code2prompt-core/templates/write-github-pull-request.hbs
 ```
 
 Agregar números de línea a bloques de código fuente:

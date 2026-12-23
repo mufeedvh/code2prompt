@@ -82,10 +82,10 @@ Generieren Sie eine Git-Commit-Nachricht (für bereitgestellte Dateien):
 code2prompt path/to/codebase --diff -t templates/write-git-commit.hbs
 ```
 
-Generieren Sie eine Pull-Anfrage mit Branch-Vergleich (für bereitgestellte Dateien):
+Vergleiche `main` und `development`, um eine Pull-Request-Beschreibung vorzubereiten. Übergib die beiden Branch-Namen für jede Option als separate Argumente. Der Vorlagenpfad ist relativ zum Stammverzeichnis des code2prompt-Repositorys.
 
 ```sh
-code2prompt path/to/codebase --git-diff-branch 'main, development' --git-log-branch 'main, development' -t templates/write-github-pull-request.hbs
+code2prompt path/to/codebase --git-diff-branch main development --git-log-branch main development -t crates/code2prompt-core/templates/write-github-pull-request.hbs
 ```
 
 Fügen Sie Zeilennummern zu Quellcodeblöcken hinzu:

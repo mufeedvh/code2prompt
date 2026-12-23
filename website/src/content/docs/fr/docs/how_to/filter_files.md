@@ -82,10 +82,10 @@ Générez un message de commit Git (pour les fichiers en scène) :
 code2prompt path/to/codebase --diff -t templates/write-git-commit.hbs
 ```
 
-Générez une demande de tirage avec comparaison de branche (pour les fichiers en scène) :
+Pour préparer une description de pull request, comparez `main` et `development`. Passez les deux noms de branche comme arguments séparés à chaque option. Le chemin du modèle est relatif à la racine du dépôt code2prompt.
 
 ```sh
-code2prompt path/to/codebase --git-diff-branch 'main, development' --git-log-branch 'main, development' -t templates/write-github-pull-request.hbs
+code2prompt path/to/codebase --git-diff-branch main development --git-log-branch main development -t crates/code2prompt-core/templates/write-github-pull-request.hbs
 ```
 
 Ajoutez des numéros de ligne aux blocs de code source :

@@ -82,10 +82,10 @@ JSON 输出结构如下：
 code2prompt path/to/codebase --diff -t templates/write-git-commit.hbs
 ```
 
-生成拉取请求与分支比较（针对暂存文件）：
+要起草拉取请求的描述，请比较 `main` 和 `development` 两个分支。为每个选项分别传入两个独立的分支名参数。模板路径相对于 code2prompt 仓库的根目录。
 
 ```sh
-code2prompt path/to/codebase --git-diff-branch 'main, development' --git-log-branch 'main, development' -t templates/write-github-pull-request.hbs
+code2prompt path/to/codebase --git-diff-branch main development --git-log-branch main development -t crates/code2prompt-core/templates/write-github-pull-request.hbs
 ```
 
 在源代码块中添加行号：

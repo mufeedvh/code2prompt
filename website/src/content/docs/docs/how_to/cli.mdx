@@ -109,10 +109,10 @@ Generate a Git commit message (for staged files):
 code2prompt path/to/codebase --diff -t templates/write-git-commit.hbs
 ```
 
-Generate a Pull Request with branch comparing (for staged files):
+To draft a pull request description, compare `main` and `development`. Pass the two branch names as separate arguments to each option. The template path is relative to the root of the code2prompt repository.
 
 ```sh
-code2prompt path/to/codebase --git-diff-branch 'main, development' --git-log-branch 'main, development' -t templates/write-github-pull-request.hbs
+code2prompt path/to/codebase --git-diff-branch main development --git-log-branch main development -t crates/code2prompt-core/templates/write-github-pull-request.hbs
 ```
 
 Add line numbers to source code blocks:
