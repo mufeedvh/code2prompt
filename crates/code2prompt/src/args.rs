@@ -78,12 +78,12 @@ pub struct Cli {
     #[clap(short, long)]
     pub diff: bool,
 
-    /// Generate git diff between two branches
-    #[clap(long, value_name = "BRANCHES", num_args = 2, value_delimiter = ',')]
+    /// Generate git diff between two branches, given as "main,development" or as two arguments
+    #[clap(long, value_name = "BRANCHES", num_args = 1..=2)]
     pub git_diff_branch: Option<Vec<String>>,
 
-    /// Retrieve git log between two branches
-    #[clap(long, value_name = "BRANCHES", num_args = 2, value_delimiter = ',')]
+    /// Retrieve git log between two branches, given as "main,development" or as two arguments
+    #[clap(long, value_name = "BRANCHES", num_args = 1..=2)]
     pub git_log_branch: Option<Vec<String>>,
 
     /// Add line numbers to the source code

@@ -4,7 +4,7 @@
 //! Code2PromptSession instances, consolidating all configuration parsing
 //! logic in one place for better maintainability and separation of concerns.
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use code2prompt_core::{
     configuration::Code2PromptConfig,
     session::Code2PromptSession,
@@ -133,7 +133,8 @@ pub fn build_session(
         .template_name(template_name);
 
     // Git options: CLI overrides config
-    let diff_branches = parse_branch_argument(&args.git_diff_branch).or_else(|| {
+    let cli_diff_branches = parse_branch_argument("--git-diff-branch", &args.git_diff_branch)?;
+    let diff_branches = cli_diff_branches.or_else(|| {
         cfg.and_then(|c| {
             c.diff_branches.as_ref().and_then(|branches| {
                 if branches.len() == 2 {
@@ -145,7 +146,8 @@ pub fn build_session(
         })
     });
 
-    let log_branches = parse_branch_argument(&args.git_log_branch).or_else(|| {
+    let cli_log_branches = parse_branch_argument("--git-log-branch", &args.git_log_branch)?;
+    let log_branches = cli_log_branches.or_else(|| {
         cfg.and_then(|c| {
             c.log_branches.as_ref().and_then(|branches| {
                 if branches.len() == 2 {
@@ -185,20 +187,49 @@ pub fn build_session(
 
 /// Parses the branch argument from command line options.
 ///
-/// Takes an optional vector of strings and converts it to a tuple of two branch names
-/// if exactly two branches are provided.
+/// Accepts either a single comma-separated argument (`main,development`), whose parts are
+/// trimmed, or two separate arguments, which are used exactly as given.
 ///
 /// # Arguments
 ///
-/// * `branch_arg` - An optional vector containing branch names
+/// * `flag` - The name of the option, used in the error message
+/// * `branch_arg` - An optional vector containing the raw option arguments
 ///
 /// # Returns
 ///
-/// * `Option<(String, String)>` - A tuple of (from_branch, to_branch) if two branches were provided, None otherwise
-pub fn parse_branch_argument(branch_arg: &Option<Vec<String>>) -> Option<(String, String)> {
-    match branch_arg {
-        Some(branches) if branches.len() == 2 => Some((branches[0].clone(), branches[1].clone())),
-        _ => None,
+/// * `Result<Option<(String, String)>>` - A tuple of (from_branch, to_branch) if the option was
+///   provided, None if it was not, or an error unless exactly two branches were given
+pub fn parse_branch_argument(
+    flag: &str,
+    branch_arg: &Option<Vec<String>>,
+) -> Result<Option<(String, String)>> {
+    let Some(values) = branch_arg else {
+        return Ok(None);
+    };
+
+    // Whitespace can be significant in a revision such as `:/fix `, so leave separate
+    // arguments untouched.
+    if let [from, to] = values.as_slice()
+        && !from.contains(',')
+        && !to.contains(',')
+    {
+        return Ok(Some((from.clone(), to.clone())));
+    }
+
+    let branches: Vec<&str> = values
+        .iter()
+        .flat_map(|value| value.split(','))
+        .map(str::trim)
+        .collect();
+    match branches.as_slice() {
+        [from, to] => Ok(Some((from.to_string(), to.to_string()))),
+        // The option takes up to two arguments, so in `--git-diff-branch a,b path` it also
+        // consumes the path. Report it instead of silently leaving the branches out.
+        _ => bail!(
+            "{flag} expects exactly two branches, for example \"main,development\", but got {}: {}",
+            branches.len(),
+            branches.join(", ")
+        ),
     }
 }
 

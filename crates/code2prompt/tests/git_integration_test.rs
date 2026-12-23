@@ -119,3 +119,102 @@ mod no_ignore {
         }
     }
 }
+
+mod branch_comparison {
+    use super::*;
+    use predicates::str::contains;
+
+    const TEMPLATE: &str = "DIFF:{{git_diff_branch}}\nLOG:{{git_log_branch}}";
+
+    /// Commit `included.txt` with `content` on `branch`, on top of `parent`.
+    fn commit(
+        env: &GitTestEnv,
+        branch: &str,
+        message: &str,
+        content: &str,
+        parent: Option<git2::Oid>,
+    ) -> git2::Oid {
+        create_temp_file(env.dir.path(), "included.txt", content);
+        let repo = git2::Repository::open(env.dir.path()).unwrap();
+        let mut index = repo.index().unwrap();
+        index
+            .add_path(std::path::Path::new("included.txt"))
+            .unwrap();
+        let tree = repo.find_tree(index.write_tree().unwrap()).unwrap();
+        let signature = git2::Signature::now("Test", "test@example.com").unwrap();
+        let parent = parent.map(|oid| repo.find_commit(oid).unwrap());
+        repo.commit(
+            Some(&format!("refs/heads/{branch}")),
+            &signature,
+            &signature,
+            message,
+            &tree,
+            &parent.iter().collect::<Vec<_>>(),
+        )
+        .unwrap()
+    }
+
+    #[rstest]
+    #[case::comma_and_space(&["main, development"])]
+    #[case::comma(&["main,development"])]
+    #[case::two_arguments(&["main", "development"])]
+    fn accepts_both_branch_separators(git_test_env: GitTestEnv, #[case] branches: &[&str]) {
+        let base = commit(&git_test_env, "main", "Update main", "Before", None);
+        commit(
+            &git_test_env,
+            "development",
+            "Update development",
+            "After",
+            Some(base),
+        );
+        let template = create_temp_file(git_test_env.home.path(), "branches.hbs", TEMPLATE);
+
+        let mut args = vec!["--template", template.to_str().unwrap()];
+        for flag in ["--git-diff-branch", "--git-log-branch"] {
+            args.push(flag);
+            args.extend_from_slice(branches);
+        }
+        let prompt = git_test_env.prompt(&args);
+
+        assert!(prompt.contains("-Before\n+After\n"), "{prompt}");
+        assert!(prompt.contains(" - Update development"), "{prompt}");
+        assert!(!prompt.contains("Update main"), "{prompt}");
+    }
+
+    /// `:/fix ` searches commit messages, so its trailing space is part of the revision.
+    #[rstest]
+    fn keeps_two_arguments_as_given(git_test_env: GitTestEnv) {
+        let base = commit(&git_test_env, "main", "Update main", "Before", None);
+        let fix = commit(&git_test_env, "main", "fix bug", "Fixed", Some(base));
+        commit(&git_test_env, "main", "fixups", "Newer", Some(fix));
+        let base = base.to_string();
+        let template = create_temp_file(git_test_env.home.path(), "branches.hbs", TEMPLATE);
+
+        let prompt = git_test_env.prompt(&[
+            "--template",
+            template.to_str().unwrap(),
+            "--git-log-branch",
+            &base,
+            ":/fix ",
+        ]);
+
+        assert!(prompt.contains(" - fix bug"), "{prompt}");
+        assert!(!prompt.contains("fixups"), "{prompt}");
+    }
+
+    #[rstest]
+    fn rejects_other_branch_counts(
+        git_test_env: GitTestEnv,
+        #[values("--git-diff-branch", "--git-log-branch")] flag: &str,
+        #[values(&["main"], &["main,development", "."])] values: &[&str],
+    ) {
+        assert_cmd::cargo::cargo_bin_cmd!("code2prompt")
+            .current_dir(git_test_env.dir.path())
+            .arg(flag)
+            .args(values)
+            .args(["--output-file", "-"])
+            .assert()
+            .failure()
+            .stderr(contains(format!("{flag} expects exactly two branches")));
+    }
+}
