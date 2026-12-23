@@ -3,24 +3,23 @@ name: Code2prompt Continuous Integration
 
 on:
   push:
-    branches: [ "main" ]
+    branches: ["main"]
   pull_request:
-    branches: [ "main" ]
+    branches: ["main"]
 
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
   build:
-
     runs-on: ubuntu-latest
 
     steps:
-    - uses: actions/checkout@v6
-    - name: Test default features
-      run: cargo test --locked
-    - name: Test all features
-      run: cargo test --locked --all-features
+      - uses: actions/checkout@v7
+      - name: Test default features
+        run: cargo test --locked
+      - name: Test all features
+        run: cargo test --locked --all-features
 
   python-bindings:
     runs-on: ubuntu-latest
@@ -29,21 +28,21 @@ jobs:
         python-version: ["3.11", "3.14"]
 
     steps:
-    - uses: actions/checkout@v6
-    - name: Install uv and Python
-      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-      with:
-        version: "0.12.10"
-        python-version: ${{ matrix.python-version }}
-        enable-cache: true
-        cache-dependency-glob: crates/code2prompt-python/uv.lock
-    - name: Sync Python project
-      working-directory: crates/code2prompt-python
-      run: uv sync --locked
-    - name: Run Python tests
-      working-directory: crates/code2prompt-python
-      run: uv run --locked pytest
-    - name: Build release wheel
-      if: matrix.python-version == '3.11'
-      working-directory: crates/code2prompt-python
-      run: uv run --locked maturin build --release --out ../../dist
+      - uses: actions/checkout@v7
+      - name: Install uv and Python
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.12.10"
+          python-version: ${{ matrix.python-version }}
+          enable-cache: true
+          cache-dependency-glob: crates/code2prompt-python/uv.lock
+      - name: Sync Python project
+        working-directory: crates/code2prompt-python
+        run: uv sync --locked
+      - name: Run Python tests
+        working-directory: crates/code2prompt-python
+        run: uv run --locked pytest
+      - name: Build release wheel
+        if: matrix.python-version == '3.11'
+        working-directory: crates/code2prompt-python
+        run: uv run --locked maturin build --release --out ../../dist

@@ -34,6 +34,11 @@ use tempfile::TempDir;
     "export function tiny() { return 'secret'; }",
     &["export function tiny() {"],
 )]
+#[case::default_export(
+    "app.js",
+    "export default function tiny() { return 'secret'; }",
+    &["export default function tiny() {"],
+)]
 #[case::arrow(
     "app.ts",
     "export const twice = (x: number) => secret(x);",

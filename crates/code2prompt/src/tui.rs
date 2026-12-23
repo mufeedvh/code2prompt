@@ -29,7 +29,6 @@ use crate::widgets::{
     FileSelectionWidget, OutputWidget, SettingsWidget, StatisticsByExtensionWidget,
     StatisticsOverviewWidget, StatisticsTokenMapWidget, TemplateWidget,
 };
-use code2prompt_core::analysis::TokenMapOptions;
 
 use crate::utils::build_file_tree_from_session;
 
@@ -60,24 +59,84 @@ impl TuiApp {
         })
     }
 
-    // ~~~ Optimized Main Loop ~~~
+    // ~~~ Event-Driven Main Loop ~~~
     pub async fn run(&mut self) -> Result<()> {
         // Initialize file tree
         self.handle_message(Message::RefreshFileTree)?;
 
+        // crossterm's `read()` is blocking, so run it on a detached OS thread and forward
+        // events over a channel. This lets the main loop sleep while the TUI is idle
+        // instead of busy-polling and redrawing at full speed (issue #352). A detached
+        // std thread is used rather than spawn_blocking so the process can still exit
+        // even though this reader stays blocked in `read()`.
+        enum AppEvent {
+            Key(crossterm::event::KeyEvent),
+            Resize,
+        }
+
+        let (event_tx, mut event_rx) = mpsc::unbounded_channel::<AppEvent>();
+        std::thread::Builder::new()
+            .name("tui-event-reader".to_string())
+            .spawn(move || {
+                loop {
+                    match crossterm::event::read() {
+                        Ok(crossterm::event::Event::Key(key))
+                            if key.kind == crossterm::event::KeyEventKind::Press =>
+                        {
+                            if event_tx.send(AppEvent::Key(key)).is_err() {
+                                break;
+                            }
+                        }
+                        Ok(crossterm::event::Event::Resize(_, _)) => {
+                            if event_tx.send(AppEvent::Resize).is_err() {
+                                break;
+                            }
+                        }
+                        Ok(_) => {}
+                        Err(_) => break,
+                    }
+                }
+            })?;
+
+        // Initial render so the UI is visible before the first event arrives.
+        let model = &self.model;
+        self.terminal
+            .draw(|frame| TuiApp::render_with_model(model, frame))?;
+
         loop {
-            // Process all available events with coalescing
+            // Block until a terminal event or an internal message arrives; no polling, no sleep.
             let mut messages = Vec::new();
 
-            // Drain all available keyboard events
-            while crossterm::event::poll(std::time::Duration::from_millis(0))? {
-                if let crossterm::event::Event::Key(key) = crossterm::event::read()?
-                    && key.kind == crossterm::event::KeyEventKind::Press
-                {
-                    // Convert to ratatui KeyEvent
-                    let ratatui_key = self.convert_crossterm_key(key);
+            enum Incoming {
+                Event(Option<AppEvent>),
+                Message(Option<Message>),
+            }
 
-                    // Handle the key event
+            let incoming = tokio::select! {
+                event = event_rx.recv() => Incoming::Event(event),
+                message = self.message_rx.recv() => Incoming::Message(message),
+            };
+
+            match incoming {
+                Incoming::Event(Some(AppEvent::Key(key))) => {
+                    let ratatui_key = self.convert_crossterm_key(key);
+                    if let Some(message) = self.handle_key_event(ratatui_key) {
+                        messages.push(message);
+                    }
+                }
+                // Resize just triggers the redraw below.
+                Incoming::Event(Some(AppEvent::Resize)) => {}
+                // Event reader stopped; no more terminal events can arrive.
+                Incoming::Event(None) => break,
+                Incoming::Message(Some(message)) => messages.push(message),
+                // All internal senders dropped; nothing more can arrive.
+                Incoming::Message(None) => break,
+            }
+
+            // Drain any remaining queued terminal events and coalesce them (e.g. fast scrolling).
+            while let Ok(event) = event_rx.try_recv() {
+                if let AppEvent::Key(key) = event {
+                    let ratatui_key = self.convert_crossterm_key(key);
                     if let Some(message) = self.handle_key_event(ratatui_key) {
                         if let Some(last_message) = messages.last_mut()
                             && self.try_coalesce_messages(last_message, &message)
@@ -89,28 +148,24 @@ impl TuiApp {
                 }
             }
 
+            // Handle internal messages (non-blocking)
+            while let Ok(message) = self.message_rx.try_recv() {
+                messages.push(message);
+            }
+
             // Handle all messages
             for message in messages {
                 self.handle_message(message)?;
             }
 
-            // Handle internal messages (non-blocking)
-            while let Ok(message) = self.message_rx.try_recv() {
-                self.handle_message(message)?;
-            }
-
-            // Render the UI
-            let model = self.model.clone();
-            self.terminal.draw(|frame| {
-                TuiApp::render_with_model(&model, frame);
-            })?;
-
             if self.model.should_quit {
                 break;
             }
 
-            // Small sleep to prevent busy waiting
-            tokio::time::sleep(tokio::time::Duration::from_millis(1)).await;
+            // Render the UI (borrow the model instead of cloning it every frame)
+            let model = &self.model;
+            self.terminal
+                .draw(|frame| TuiApp::render_with_model(model, frame))?;
         }
 
         Ok(())
@@ -463,11 +518,24 @@ impl TuiApp {
     /// Handle a message using the Elm/Redux pattern.
     /// This uses the pure Model::update() function and executes any side effects.
     fn handle_message(&mut self, message: Message) -> Result<()> {
+        let tree_changed = matches!(
+            message,
+            Message::RefreshFileTree
+                | Message::ToggleFileSelection(_)
+                | Message::ExpandDirectory(_)
+        );
         let (new_model, cmd) = self.model.update(message);
+        let selection_changed =
+            new_model.session.config.deselected != self.model.session.config.deselected;
         self.model = new_model;
 
         // Execute any side effects
         self.execute_cmd(cmd)?;
+        if tree_changed || selection_changed {
+            self.model
+                .statistics
+                .refresh_counts(&mut self.model.session, &self.model.file_tree_nodes);
+        }
 
         Ok(())
     }
@@ -517,20 +585,7 @@ impl TuiApp {
 
                     match session.generate_prompt() {
                         Ok(rendered) => {
-                            let token_map_entries = session
-                                .contextual_analysis(&rendered)
-                                .map(|analysis| {
-                                    analysis.token_map(TokenMapOptions {
-                                        max_lines: 50,
-                                        min_percent: 0.5,
-                                    })
-                                })
-                                .unwrap_or_default();
-
-                            let result = AnalysisResults {
-                                rendered,
-                                token_map_entries,
-                            };
+                            let result = AnalysisResults::new(&session, rendered);
                             let _ = tx.send(Message::AnalysisComplete(result));
                         }
                         Err(e) => {

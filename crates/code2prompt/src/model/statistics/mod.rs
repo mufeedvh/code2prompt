@@ -6,6 +6,7 @@
 pub mod types;
 
 use code2prompt_core::analysis::{CodebaseAnalysis, TokenMapEntry};
+use code2prompt_core::session::Code2PromptSession;
 
 use crate::model::DisplayFileNode;
 pub use types::*;
@@ -16,6 +17,9 @@ pub struct StatisticsState {
     pub view: StatisticsView,
     pub scroll: u16,
     pub token_map_entries: Vec<TokenMapEntry>,
+    pub extension_stats: Vec<(String, usize, usize)>,
+    pub selected_count: usize,
+    pub eligible_count: usize,
 }
 
 impl Default for StatisticsState {
@@ -24,15 +28,38 @@ impl Default for StatisticsState {
             view: StatisticsView::Overview,
             scroll: 0,
             token_map_entries: Vec::new(),
+            extension_stats: Vec::new(),
+            selected_count: 0,
+            eligible_count: 0,
         }
     }
 }
 
 impl StatisticsState {
+    /// Count both totals over the same tree, including loaded children of collapsed nodes.
+    pub fn refresh_counts(&mut self, session: &mut Code2PromptSession, nodes: &[DisplayFileNode]) {
+        self.selected_count = 0;
+        self.eligible_count = 0;
+        self.count_nodes(session, nodes);
+    }
+
+    fn count_nodes(&mut self, session: &mut Code2PromptSession, nodes: &[DisplayFileNode]) {
+        for node in nodes {
+            if node.is_directory {
+                self.count_nodes(session, &node.children);
+            } else {
+                let path = node
+                    .path
+                    .strip_prefix(&session.config.path)
+                    .unwrap_or(&node.path);
+                self.eligible_count += 1;
+                self.selected_count += usize::from(session.is_file_selected(path));
+            }
+        }
+    }
+
     /// Count selected files using session-based approach
-    pub fn count_selected_files(
-        session: &mut code2prompt_core::session::Code2PromptSession,
-    ) -> usize {
+    pub fn count_selected_files(session: &mut Code2PromptSession) -> usize {
         session.get_selected_files().unwrap_or_default().len()
     }
 

@@ -151,6 +151,11 @@ fn declaration_at(root: Node<'_>, start: usize, stop: usize) -> Option<Node<'_>>
     if node.start_byte() < start || node.end_byte() != stop || node.is_error() {
         return None;
     }
+    // sem-core includes the JS/TS export wrapper in the entity span. The inner
+    // declaration owns the body, and header_for_declaration keeps the export prefix.
+    if node.kind() == "export_statement" {
+        return node.child_by_field_name("declaration");
+    }
     Some(node)
 }
 

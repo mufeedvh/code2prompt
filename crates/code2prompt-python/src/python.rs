@@ -405,7 +405,7 @@ impl From<&Code2PromptConfig> for PyCode2PromptConfig {
 // Session data and generated results
 // -----------------------------------------------------------------------------
 
-#[pyclass(name = "EntryMetadata", frozen, get_all, skip_from_py_object)]
+#[pyclass(name = "EntryMetadata", frozen, get_all)]
 #[derive(Clone)]
 struct PyEntryMetadata {
     is_dir: bool,
@@ -421,7 +421,7 @@ impl From<EntryMetadata> for PyEntryMetadata {
     }
 }
 
-#[pyclass(name = "FileEntry", frozen, get_all, skip_from_py_object)]
+#[pyclass(name = "FileEntry", frozen, get_all)]
 #[derive(Clone)]
 struct PyFileEntry {
     path: String,
@@ -445,7 +445,7 @@ impl From<&FileEntry> for PyFileEntry {
     }
 }
 
-#[pyclass(name = "SessionData", frozen, get_all, skip_from_py_object)]
+#[pyclass(name = "SessionData", frozen, get_all)]
 #[derive(Clone)]
 struct PySessionData {
     absolute_code_path: Option<String>,
@@ -544,7 +544,7 @@ impl From<&PyTokenMapOptions> for TokenMapOptions {
     }
 }
 
-#[pyclass(name = "TokenMapEntryMetadata", frozen, get_all, skip_from_py_object)]
+#[pyclass(name = "TokenMapEntryMetadata", frozen, get_all)]
 #[derive(Clone)]
 struct PyTokenMapEntryMetadata {
     is_dir: bool,
@@ -558,7 +558,7 @@ impl From<AnalysisEntryMetadata> for PyTokenMapEntryMetadata {
     }
 }
 
-#[pyclass(name = "TokenMapEntry", frozen, get_all, skip_from_py_object)]
+#[pyclass(name = "TokenMapEntry", frozen, get_all)]
 #[derive(Clone)]
 struct PyTokenMapEntry {
     path: String,
@@ -586,7 +586,7 @@ impl From<TokenMapEntry> for PyTokenMapEntry {
     }
 }
 
-#[pyclass(name = "ExtensionStat", frozen, get_all, skip_from_py_object)]
+#[pyclass(name = "ExtensionStat", frozen, get_all)]
 #[derive(Clone)]
 struct PyExtensionStat {
     extension: String,

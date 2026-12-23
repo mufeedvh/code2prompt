@@ -31,12 +31,9 @@ serde_json = { workspace = true }
 toml = { workspace = true }
 inquire = { workspace = true }
 terminal_size = { workspace = true }
-lscolors = { workspace = true }
-ansi_term = { workspace = true }
 ratatui = { workspace = true }
 crossterm = { workspace = true }
 tokio = { workspace = true }
-tui-tree-widget = { workspace = true }
 ratatui-textarea= { workspace = true }
 walkdir = { workspace = true }
 unicode-width = { workspace = true }
@@ -57,8 +54,9 @@ name = "code2prompt"
 path = "src/main.rs"
 
 [dev-dependencies]
-tempfile = "3.25"
-assert_cmd = "2.1.1"
+tempfile = "3.27"
+assert_cmd = "2.2.2"
 predicates = "3.1"
-env_logger = "0.11.9"
-rstest = "0.26"
+env_logger = "0.11.13"
+rstest = "0.29"
+libc = "0.2"
