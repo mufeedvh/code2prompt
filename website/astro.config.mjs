@@ -99,6 +99,18 @@ export default defineConfig({
                   label: "Learn Filtering",
                   link: "docs/tutorials/learn_filters",
                 },
+                {
+                  label: "Learn Compression and Entity Maps",
+                  translations: {
+                    fr: "Compression et cartes d’entités",
+                    de: "Komprimierung und Entitätskarten",
+                    es: "Compresión y mapas de entidades",
+                    zh: "代码压缩和实体映射",
+                    ja: "コード圧縮とエンティティマップ",
+                    ru: "Сжатие кода и карты сущностей",
+                  },
+                  link: "docs/tutorials/compression_and_entity_maps",
+                },
                 { 
                   label: "Learn Configuration", 
                   link: "docs/tutorials/configuration"
@@ -130,6 +142,18 @@ export default defineConfig({
               label: "How-To Guides",
               items: [
                 { label: "Install Code2prompt", link: "docs/how_to/install" },
+                {
+                  label: "Install the Code2Prompt Skill",
+                  translations: {
+                    fr: "Installer le skill Code2Prompt",
+                    de: "Code2Prompt-Skill installieren",
+                    es: "Instalar el skill de Code2Prompt",
+                    zh: "安装 Code2Prompt 技能",
+                    ja: "Code2Prompt スキルのインストール",
+                    ru: "Установка навыка Code2Prompt",
+                  },
+                  link: "docs/how_to/install_skill",
+                },
                 { label: "Basic Usage", link: "docs/how_to/cli" },
                 { label: "Configuration File", link: "docs/how_to/config" },
                 { label: "Use with SSH", link: "docs/how_to/ssh" },

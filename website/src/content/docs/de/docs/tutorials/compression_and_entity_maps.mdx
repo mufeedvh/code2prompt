@@ -1,0 +1,204 @@
+---
+title: "Komprimierung und Entitätskarten mit Code2Prompt kennenlernen"
+description: "Erfahren Sie, wann Sie einen Prompt komprimieren und wann Sie mit einer Entitätskarte ein Verzeichnis der Definitionen ergänzen sollten."
+---
+
+import { Card, FileTree, LinkCard } from "@astrojs/starlight/components";
+
+<Card title="Tutorial-Überblick">
+  Die **Komprimierung** kürzt Prompts, indem sie Funktionsköpfe beibehält und Funktionsrümpfe auslässt. Eine **Entitätskarte** listet Funktionen, Klassen und Methoden mit Dateinamen und Zeilennummern auf. Sie probieren beide Optionen an einem kleinen Projekt aus und vergleichen die Ergebnisse.
+</Card>
+
+---
+
+## Voraussetzungen
+
+Stellen Sie sicher, dass Ihre Version von `code2prompt` **mit sem-Unterstützung** kompiliert wurde. Code2Prompt erkennt die Struktur Ihres Codes lokal mit [sem-core](https://github.com/Ataraxy-Labs/sem). Sie brauchen sem nicht separat zu installieren.
+
+<LinkCard title="Installationsanleitung" href="/de/docs/how_to/install/" />
+
+Um die CLI mit sem-Unterstützung zu kompilieren, installieren Sie Git und Rust mit Cargo und führen Sie den folgenden Befehl aus. Das Cargo-Feature `entity-map` aktiviert **beide** Optionen `--compress` und `--entity-map`.
+
+```bash
+cargo install --git https://github.com/mufeedvh/code2prompt \
+  --locked --features entity-map code2prompt
+```
+
+Die Beispieldateien erstellen Sie mit Bash. Für dieses Tutorial brauchen Sie weder Python noch einen KI-Assistenten.
+
+---
+
+## Umgebung einrichten
+
+Erstellen Sie ein kleines Projekt mit drei Funktionen in zwei Dateien. Eine Datei bereitet Text für die Analyse vor, die andere zählt Wörter.
+
+### Teststruktur erstellen
+
+Führen Sie dieses Skript in einem leeren Verzeichnis aus.
+
+```bash
+mkdir sem_demo
+
+cat > sem_demo/text.py <<'PY'
+def split_words(text: str) -> list[str]:
+    cleaned = text.strip()
+    lowered = cleaned.lower()
+    return lowered.split()
+PY
+
+cat > sem_demo/stats.py <<'PY'
+from text import split_words
+
+def count_words(text: str) -> int:
+    words = split_words(text)
+    return len(words)
+
+def count_unique_words(text: str) -> int:
+    words = split_words(text)
+    unique = set(words)
+    return len(unique)
+PY
+```
+
+Sie sollten nun die folgende Verzeichnisstruktur sehen.
+
+<FileTree>
+- sem_demo
+  - stats.py
+  - text.py
+</FileTree>
+
+Bleiben Sie für alle weiteren Befehle im Verzeichnis, das `sem_demo` enthält.
+
+---
+
+## Grundlagen von `code2prompt`
+
+Standardmäßig erzeugt Code2Prompt einen Prompt mit dem Verzeichnisbaum und dem Inhalt der ausgewählten Dateien. Der Baum zeigt, **welche Dateien vorhanden sind**. Um herauszufinden, welche Funktionen die einzelnen Dateien definieren, müssten Sie normalerweise ihren Inhalt lesen.
+
+## Komprimierung und Entitätskarten verwenden
+
+Sehen Sie sich die erste Zeile einer Funktion aus `stats.py` an.
+
+```python
+def count_words(text: str) -> int:
+```
+
+Das ist die **Signatur** der Funktion. Sie zeigt den Namen, den Eingabeparameter und den Rückgabetyp. Die eingerückten Zeilen darunter bilden den **Funktionsrumpf** und zeigen, wie die Funktion arbeitet.
+
+- `--compress` behält Signaturen bei und kennzeichnet ausgelassenen Code mit `…`. Die Dateien auf der Festplatte bleiben unverändert.
+- `--entity-map` führt jede erkannte Definition als **Entität** unter dem jeweiligen Dateipfad auf. Die Markdown-Standardvorlage fügt diese Liste vor dem Quellcode ein.
+
+### Fall 1 – Standardverhalten
+
+Beginnen Sie zum Vergleich mit dem vollständigen Prompt.
+
+```bash
+code2prompt sem_demo
+```
+
+#### Ergebnis
+
+Beide Dateien erscheinen vollständig. Suchen Sie in `stats.py` nach `count_unique_words`.
+
+```python
+def count_unique_words(text: str) -> int:
+    words = split_words(text)
+    unique = set(words)
+    return len(unique)
+```
+
+Sie sehen genau, wie die Funktion Duplikate entfernt. Wenn Sie nur wissen möchten, welche Funktionen Text entgegennehmen, können Sie diese Details überspringen.
+
+---
+
+### Fall 2 – Nur die Signaturen beibehalten
+
+```bash
+code2prompt sem_demo --compress
+```
+
+#### Ergebnis
+
+Vergleichen Sie denselben Abschnitt aus `stats.py` mit der vorherigen Ausgabe.
+
+```text
+…
+def count_words(text: str) -> int:
+    …
+def count_unique_words(text: str) -> int:
+    …
+```
+
+Beide Funktionen lassen sich auf einen Blick vergleichen. Sie erwarten jeweils eine Zeichenkette und geben eine ganze Zahl zurück. Details wie der Aufruf von `set` bleiben verborgen. Das erleichtert den Einstieg in eine unbekannte API. Dateien ohne verwertbare Deklarationen können weiterhin vollständig erscheinen.
+
+Falls die CLI `--compress` ablehnt oder ein fehlendes Feature meldet, prüfen Sie die [Voraussetzungen](#voraussetzungen). Die Anzeige der Option in `--help` allein garantiert keine sem-Unterstützung.
+
+---
+
+### Fall 3 – Funktionen mit einer Entitätskarte finden
+
+Wo ist `split_words` definiert? Versuchen Sie, die Funktion zu finden, ohne durch den Quellcode zu scrollen.
+
+```bash
+code2prompt sem_demo --entity-map
+```
+
+#### Ergebnis
+
+Zwischen dem Verzeichnisbaum und dem Quellcode erscheint der neue Abschnitt **Code Map**.
+
+```text
+Code Map:
+
+`stats.py`:
+  - function count_words `def count_words(text: str) -> int:` (lines 3-5)
+  - function count_unique_words `def count_unique_words(text: str) -> int:` (lines 7-10)
+
+`text.py`:
+  - function split_words `def split_words(text: str) -> list[str]:` (lines 1-4)
+```
+
+Beide Ansichten zeigen die Signatur von `split_words`. Die Karte zeigt zusätzlich, dass die Funktion in `text.py` die Zeilen 1 bis 4 umfasst.
+
+Vergleichen Sie die geschätzte Anzahl der Tokens für die drei Befehle.
+
+| Option | Inhalt des Prompts | Geschätzte Tokens |
+| --- | --- | ---: |
+| Standard | Vollständiger Quellcode | 113 |
+| `--compress` | Signaturen ohne Funktionsrümpfe | 70 |
+| `--entity-map` | Verzeichnis mit anschließendem vollständigem Quellcode | 200 |
+
+Hier spart die Komprimierung 43 Tokens. Die Karte kostet 87 zusätzliche Tokens, weil die Standardvorlage das Verzeichnis und den gesamten Quellcode enthält.
+
+---
+
+## Wann eignet sich welche Option?
+
+Beide Optionen zeigen Funktionssignaturen. Entscheidend ist, was Sie damit vorhaben.
+
+### Code aus mehreren Dateien mit `--compress` vergleichen
+
+Eine einzige lange Funktion kann im Prompt mehr Platz einnehmen als alle Signaturen ihrer Datei zusammen. Mit der Komprimierung passt mehr von einem großen Projekt in dasselbe Kontextfenster.
+
+Verschaffen Sie sich einen Überblick über die Funktionen eines Moduls, vergleichen Sie die Benennung ähnlicher Funktionen oder suchen Sie nach wiederverwendbarem Code. Die Signatur zeigt, welche Eingaben eine Funktion akzeptiert. Wie sie diese verarbeitet, erkennen Sie im Funktionsrumpf.
+
+### Mit `--entity-map` im Quellcode navigieren
+
+Der Verzeichnisbaum zeigt die vorhandenen Dateien. Die Entitätskarte listet zusätzlich für jede Datei die definierten Funktionen, Klassen und Methoden samt Zeilenbereichen auf.
+
+Das hilft, wenn mehrere Dateien gleichnamige Methoden enthalten oder Sie Änderungen an mehreren Modulen prüfen. Bitten Sie Ihren Assistenten, die Fundstelle jeder erwähnten Definition anzugeben. Öffnen Sie die entsprechenden Zeilen im Editor, um die Antwort zu prüfen.
+
+Die Standardvorlage behält den vollständigen Quellcode unterhalb des Verzeichnisses bei. Dieser Kontext erleichtert die Prüfung der Implementierung, verlängert aber den Prompt.
+
+---
+
+## Zusammenfassung
+
+| Was möchten Sie wissen? | Welche Ansicht eignet sich? |
+| --- | --- |
+| Was bietet das Projekt? | `--compress` für einen kompakten Überblick über die Signaturen |
+| Wo ist eine Funktion oder Klasse definiert? | `--entity-map` für Dateipfade und Zeilenbereiche |
+| Wie arbeitet eine Funktion? | Vollständiger Quellcode, bei Bedarf mit Karte zur Orientierung |
+
+Probieren Sie beide Optionen in einem Verzeichnis Ihres Projekts aus. Wählen Sie eine Frage und prüfen Sie, wie viel Code Sie für die Antwort benötigen.
