@@ -98,7 +98,7 @@ impl<'a> StatefulWidget for OutputWidget<'a> {
 
         // Controls
         let controls_text = if self.model.prompt_output.result.is_some() {
-            "↑↓/PgUp/PgDn: Scroll | C: Copy | S: Save | Enter: Re-run"
+            "↑↓/jk/PgUp/PgDn: Scroll | C: Copy | S: Save | Enter: Re-run"
         } else {
             "Enter: Run Analysis"
         };
