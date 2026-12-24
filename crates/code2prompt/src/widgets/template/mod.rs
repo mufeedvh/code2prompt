@@ -203,7 +203,7 @@ impl TemplateWidget {
                     let text = if state.variables.is_editing() {
                         "VARIABLE INPUT: Type value | Enter: Save | ESC: Cancel"
                     } else {
-                        "VARIABLE MODE: ↑↓: Navigate | Space: Edit variable | Tab: Next | ESC: Exit"
+                        "VARIABLE MODE: ↑↓/jk: Navigate | Space: Edit variable | Tab: Next | ESC: Exit"
                     };
                     vec![Span::styled(text, Style::default().fg(Color::Gray))]
                 }

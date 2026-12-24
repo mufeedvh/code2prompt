@@ -120,7 +120,7 @@ impl TuiApp {
             match incoming {
                 Incoming::Event(Some(AppEvent::Key(key))) => {
                     let ratatui_key = self.convert_crossterm_key(key);
-                    if let Some(message) = self.handle_key_event(ratatui_key) {
+                    if let Some(message) = Self::handle_key_event(&self.model, ratatui_key) {
                         messages.push(message);
                     }
                 }
@@ -137,7 +137,7 @@ impl TuiApp {
             while let Ok(event) = event_rx.try_recv() {
                 if let AppEvent::Key(key) = event {
                     let ratatui_key = self.convert_crossterm_key(key);
-                    if let Some(message) = self.handle_key_event(ratatui_key) {
+                    if let Some(message) = Self::handle_key_event(&self.model, ratatui_key) {
                         if let Some(last_message) = messages.last_mut()
                             && self.try_coalesce_messages(last_message, &message)
                         {
@@ -255,21 +255,21 @@ impl TuiApp {
     ///
     /// * `Option<Message>` - An optional message to be processed by the main loop.
     ///   
-    fn handle_key_event(&self, key: KeyEvent) -> Option<Message> {
+    fn handle_key_event(model: &Model, key: KeyEvent) -> Option<Message> {
         // Check if we're in search mode first - this takes priority over global shortcuts
-        if self.model.file_tree_input_mode == FileTreeInputMode::Search
-            && self.model.current_tab == Tab::FileTree
+        if model.file_tree_input_mode == FileTreeInputMode::Search
+            && model.current_tab == Tab::FileTree
         {
-            return self.handle_file_tree_keys(key);
+            return Self::handle_file_tree_keys(model, key);
         }
 
         // Check if we're in template editing mode - ESC should exit editing mode, not quit app
-        if self.model.current_tab == Tab::Template && self.model.template.is_in_editing_mode() {
+        if model.current_tab == Tab::Template && model.template.is_in_editing_mode() {
             if key.code == KeyCode::Esc {
                 return Some(Message::SetTemplateFocusMode(FocusMode::Normal));
             }
             // In editing modes, delegate to template handler
-            return self.handle_template_keys(key);
+            return Self::handle_template_keys(model, key);
         }
 
         // Global shortcuts (only when not in search mode or template editing mode)
@@ -285,7 +285,7 @@ impl TuiApp {
             KeyCode::Char('5') => return Some(Message::SwitchTab(Tab::PromptOutput)),
             KeyCode::Tab if !key.modifiers.contains(KeyModifiers::SHIFT) => {
                 // Cycle through tabs: Selection -> Settings -> Statistics -> Template -> Output -> Selection
-                let next_tab = match self.model.current_tab {
+                let next_tab = match model.current_tab {
                     Tab::FileTree => Tab::Settings,
                     Tab::Settings => Tab::Statistics,
                     Tab::Statistics => Tab::Template,
@@ -296,7 +296,7 @@ impl TuiApp {
             }
             KeyCode::BackTab | KeyCode::Tab if key.modifiers.contains(KeyModifiers::SHIFT) => {
                 // Cycle through tabs in reverse: Selection <- Settings <- Statistics <- Template <- Output <- Selection
-                let prev_tab = match self.model.current_tab {
+                let prev_tab = match model.current_tab {
                     Tab::FileTree => Tab::PromptOutput,
                     Tab::Settings => Tab::FileTree,
                     Tab::Statistics => Tab::Settings,
@@ -309,18 +309,44 @@ impl TuiApp {
         }
 
         // Tab-specific shortcuts
-        match self.model.current_tab {
-            Tab::FileTree => self.handle_file_tree_keys(key),
-            Tab::Settings => self.handle_settings_keys(key),
-            Tab::Statistics => self.handle_statistics_keys(key),
-            Tab::Template => self.handle_template_keys(key),
-            Tab::PromptOutput => self.handle_prompt_output_keys(key),
+        let key = Self::vim_navigation_key(model, key);
+        match model.current_tab {
+            Tab::FileTree => Self::handle_file_tree_keys(model, key),
+            Tab::Settings => Self::handle_settings_keys(model, key),
+            Tab::Statistics => Self::handle_statistics_keys(key),
+            Tab::Template => Self::handle_template_keys(model, key),
+            Tab::PromptOutput => Self::handle_prompt_output_keys(model, key),
         }
     }
 
-    fn handle_file_tree_keys(&self, key: KeyEvent) -> Option<Message> {
+    /// Translate Vim-style navigation keys into the arrow and paging keys they stand for,
+    /// so every tab handles them through its existing arrow, PgUp/PgDn and Home/End arms.
+    ///
+    /// `j`/`k` are Down/Up, `h`/`l` are Left/Right, `g`/`G` are Home/End and
+    /// `Ctrl+d`/`Ctrl+u` are PgDn/PgUp. Callers must only use this outside search and
+    /// editing modes, where letters are typed text. Any other key is returned unchanged.
+    fn vim_navigation_key(model: &Model, key: KeyEvent) -> KeyEvent {
+        let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+        let alt = key.modifiers.contains(KeyModifiers::ALT);
+        let code = match key.code {
+            KeyCode::Char('d') if ctrl && !alt => KeyCode::PageDown,
+            KeyCode::Char('u') if ctrl && !alt => KeyCode::PageUp,
+            _ if ctrl || alt => return key,
+            KeyCode::Char('j') => KeyCode::Down,
+            KeyCode::Char('k') => KeyCode::Up,
+            KeyCode::Char('h') => KeyCode::Left,
+            // In the Template tab `l` already means "load the selected template".
+            KeyCode::Char('l') if model.current_tab != Tab::Template => KeyCode::Right,
+            KeyCode::Char('g') => KeyCode::Home,
+            KeyCode::Char('G') => KeyCode::End,
+            _ => return key,
+        };
+        KeyEvent::new(code, KeyModifiers::NONE)
+    }
+
+    fn handle_file_tree_keys(model: &Model, key: KeyEvent) -> Option<Message> {
         // Pure logic in TUI - no direct widget calls (Elm/Redux pattern)
-        if self.model.file_tree_input_mode == FileTreeInputMode::Search {
+        if model.file_tree_input_mode == FileTreeInputMode::Search {
             match key.code {
                 KeyCode::Esc => Some(Message::ExitSearchMode),
                 KeyCode::Enter => {
@@ -328,12 +354,12 @@ impl TuiApp {
                     Some(Message::ExitSearchMode)
                 }
                 KeyCode::Backspace => {
-                    let mut query = self.model.search_query.clone();
+                    let mut query = model.search_query.clone();
                     query.pop();
                     Some(Message::UpdateSearchQuery(query))
                 }
                 KeyCode::Char(c) => {
-                    let mut query = self.model.search_query.clone();
+                    let mut query = model.search_query.clone();
                     query.push(c);
                     Some(Message::UpdateSearchQuery(query))
                 }
@@ -348,10 +374,10 @@ impl TuiApp {
                 KeyCode::PageDown => Some(Message::MoveTreeCursor(10)),
                 KeyCode::Home => Some(Message::MoveTreeCursor(-9999)),
                 KeyCode::End => Some(Message::MoveTreeCursor(9999)),
-                KeyCode::Char(' ') => Some(Message::ToggleFileSelection(self.model.tree_cursor)),
+                KeyCode::Char(' ') => Some(Message::ToggleFileSelection(model.tree_cursor)),
                 KeyCode::Enter => Some(Message::RunAnalysis),
-                KeyCode::Right => Some(Message::ExpandDirectory(self.model.tree_cursor)),
-                KeyCode::Left => Some(Message::CollapseDirectory(self.model.tree_cursor)),
+                KeyCode::Right => Some(Message::ExpandDirectory(model.tree_cursor)),
+                KeyCode::Left => Some(Message::CollapseDirectory(model.tree_cursor)),
                 KeyCode::Char('/') => Some(Message::EnterSearchMode),
                 KeyCode::Char('s') | KeyCode::Char('S') => Some(Message::EnterSearchMode),
                 KeyCode::Char('r') | KeyCode::Char('R') => Some(Message::RefreshFileTree),
@@ -360,20 +386,20 @@ impl TuiApp {
         }
     }
 
-    fn handle_settings_keys(&self, key: KeyEvent) -> Option<Message> {
+    fn handle_settings_keys(model: &Model, key: KeyEvent) -> Option<Message> {
         match key.code {
             KeyCode::Up => Some(Message::MoveSettingsCursor(-1)),
             KeyCode::Down => Some(Message::MoveSettingsCursor(1)),
-            KeyCode::Char(' ') => Some(Message::ToggleSetting(self.model.settings.settings_cursor)),
+            KeyCode::Char(' ') => Some(Message::ToggleSetting(model.settings.settings_cursor)),
             KeyCode::Left | KeyCode::Right => {
-                Some(Message::CycleSetting(self.model.settings.settings_cursor))
+                Some(Message::CycleSetting(model.settings.settings_cursor))
             }
             KeyCode::Enter => Some(Message::RunAnalysis),
             _ => None,
         }
     }
 
-    fn handle_statistics_keys(&self, key: KeyEvent) -> Option<Message> {
+    fn handle_statistics_keys(key: KeyEvent) -> Option<Message> {
         match key.code {
             KeyCode::Enter => Some(Message::RunAnalysis),
             KeyCode::Left => Some(Message::CycleStatisticsView(-1)), // Previous view
@@ -388,9 +414,9 @@ impl TuiApp {
         }
     }
 
-    fn handle_template_keys(&self, key: KeyEvent) -> Option<Message> {
-        let is_in_editing_mode = self.model.template.is_in_editing_mode();
-        let current_focus = self.model.template.get_focus();
+    fn handle_template_keys(model: &Model, key: KeyEvent) -> Option<Message> {
+        let is_in_editing_mode = model.template.is_in_editing_mode();
+        let current_focus = model.template.get_focus();
 
         // Handle ESC key to exit editing modes
         if key.code == KeyCode::Esc && is_in_editing_mode {
@@ -403,7 +429,7 @@ impl TuiApp {
                     return Some(Message::TemplateEditorInput(key));
                 }
                 TemplateFocus::Variables => {
-                    if self.model.template.variables.is_editing() {
+                    if model.template.variables.is_editing() {
                         // Currently editing a variable value
                         match key.code {
                             KeyCode::Char(c) => return Some(Message::VariableInputChar(c)),
@@ -414,14 +440,13 @@ impl TuiApp {
                         }
                     } else {
                         // Navigating variables list
-                        match key.code {
+                        match Self::vim_navigation_key(model, key).code {
                             KeyCode::Up => return Some(Message::VariableNavigateUp),
                             KeyCode::Down => return Some(Message::VariableNavigateDown),
                             KeyCode::Enter | KeyCode::Char(' ') => {
                                 // Start editing the current variable
-                                let variables = self.model.template.get_organized_variables();
-                                if let Some(var) =
-                                    variables.get(self.model.template.variables.cursor)
+                                let variables = model.template.get_organized_variables();
+                                if let Some(var) = variables.get(model.template.variables.cursor)
                                     && var.category == VariableCategory::Missing
                                 {
                                     return Some(Message::VariableStartEditing(var.name.clone()));
@@ -491,7 +516,7 @@ impl TuiApp {
         None
     }
 
-    fn handle_prompt_output_keys(&self, key: KeyEvent) -> Option<Message> {
+    fn handle_prompt_output_keys(model: &Model, key: KeyEvent) -> Option<Message> {
         match key.code {
             KeyCode::Up => Some(Message::ScrollOutput(-1)),
             KeyCode::Down => Some(Message::ScrollOutput(1)),
@@ -502,7 +527,7 @@ impl TuiApp {
             KeyCode::Char('c') | KeyCode::Char('C') => Some(Message::CopyToClipboard),
             KeyCode::Char('s') | KeyCode::Char('S') => {
                 let timestamp = chrono::Utc::now().format("%Y%m%d_%H%M%S");
-                let extension = match self.model.session.config.output_format {
+                let extension = match model.session.config.output_format {
                     code2prompt_core::template::OutputFormat::Markdown => "md",
                     code2prompt_core::template::OutputFormat::Json => "json",
                     code2prompt_core::template::OutputFormat::Xml => "xml",
@@ -777,4 +802,169 @@ fn restore_terminal() -> Result<()> {
     disable_raw_mode()?;
     execute!(stdout(), LeaveAlternateScreen)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rstest::rstest;
+
+    fn key(code: KeyCode) -> KeyEvent {
+        KeyEvent::new(code, KeyModifiers::NONE)
+    }
+
+    fn ctrl(c: char) -> KeyEvent {
+        KeyEvent::new(KeyCode::Char(c), KeyModifiers::CONTROL)
+    }
+
+    fn model_on(tab: Tab) -> Model {
+        Model {
+            current_tab: tab,
+            ..Model::default()
+        }
+    }
+
+    fn template_model(focus: TemplateFocus, mode: FocusMode) -> Model {
+        let mut model = model_on(Tab::Template);
+        model.template.set_focus(focus);
+        model.template.set_focus_mode(mode);
+        model
+    }
+
+    /// `Message` has no `PartialEq`, so compare the debug form.
+    fn message_for(model: &Model, key: KeyEvent) -> Option<String> {
+        TuiApp::handle_key_event(model, key).map(|message| format!("{message:?}"))
+    }
+
+    #[rstest]
+    #[case::tree_down(Tab::FileTree, key(KeyCode::Char('j')), KeyCode::Down)]
+    #[case::tree_up(Tab::FileTree, key(KeyCode::Char('k')), KeyCode::Up)]
+    #[case::tree_collapse(Tab::FileTree, key(KeyCode::Char('h')), KeyCode::Left)]
+    #[case::tree_expand(Tab::FileTree, key(KeyCode::Char('l')), KeyCode::Right)]
+    #[case::tree_top(Tab::FileTree, key(KeyCode::Char('g')), KeyCode::Home)]
+    #[case::tree_bottom(
+        Tab::FileTree,
+        KeyEvent::new(KeyCode::Char('G'), KeyModifiers::SHIFT),
+        KeyCode::End
+    )]
+    #[case::tree_page_down(Tab::FileTree, ctrl('d'), KeyCode::PageDown)]
+    #[case::tree_page_up(Tab::FileTree, ctrl('u'), KeyCode::PageUp)]
+    #[case::settings_down(Tab::Settings, key(KeyCode::Char('j')), KeyCode::Down)]
+    #[case::settings_up(Tab::Settings, key(KeyCode::Char('k')), KeyCode::Up)]
+    #[case::settings_cycle_left(Tab::Settings, key(KeyCode::Char('h')), KeyCode::Left)]
+    #[case::settings_cycle_right(Tab::Settings, key(KeyCode::Char('l')), KeyCode::Right)]
+    #[case::statistics_down(Tab::Statistics, key(KeyCode::Char('j')), KeyCode::Down)]
+    #[case::statistics_up(Tab::Statistics, key(KeyCode::Char('k')), KeyCode::Up)]
+    #[case::statistics_previous_view(Tab::Statistics, key(KeyCode::Char('h')), KeyCode::Left)]
+    #[case::statistics_next_view(Tab::Statistics, key(KeyCode::Char('l')), KeyCode::Right)]
+    #[case::statistics_top(Tab::Statistics, key(KeyCode::Char('g')), KeyCode::Home)]
+    #[case::statistics_bottom(Tab::Statistics, key(KeyCode::Char('G')), KeyCode::End)]
+    #[case::statistics_page_down(Tab::Statistics, ctrl('d'), KeyCode::PageDown)]
+    #[case::statistics_page_up(Tab::Statistics, ctrl('u'), KeyCode::PageUp)]
+    #[case::output_down(Tab::PromptOutput, key(KeyCode::Char('j')), KeyCode::Down)]
+    #[case::output_up(Tab::PromptOutput, key(KeyCode::Char('k')), KeyCode::Up)]
+    #[case::output_top(Tab::PromptOutput, key(KeyCode::Char('g')), KeyCode::Home)]
+    #[case::output_bottom(Tab::PromptOutput, key(KeyCode::Char('G')), KeyCode::End)]
+    #[case::output_page_down(Tab::PromptOutput, ctrl('d'), KeyCode::PageDown)]
+    #[case::output_page_up(Tab::PromptOutput, ctrl('u'), KeyCode::PageUp)]
+    fn vim_key_acts_like_its_arrow_key(
+        #[case] tab: Tab,
+        #[case] vim_key: KeyEvent,
+        #[case] arrow: KeyCode,
+    ) {
+        let model = model_on(tab);
+        let expected = message_for(&model, key(arrow));
+
+        assert!(expected.is_some(), "{arrow:?} does nothing on {tab:?}");
+        assert_eq!(message_for(&model, vim_key), expected);
+    }
+
+    #[rstest]
+    #[case::down('j', KeyCode::Down)]
+    #[case::up('k', KeyCode::Up)]
+    fn vim_key_moves_in_the_template_picker(#[case] c: char, #[case] arrow: KeyCode) {
+        let model = template_model(TemplateFocus::Picker, FocusMode::Normal);
+        let expected = message_for(&model, key(arrow));
+
+        assert!(expected.is_some());
+        assert_eq!(message_for(&model, key(KeyCode::Char(c))), expected);
+    }
+
+    #[rstest]
+    #[case::down('j', KeyCode::Down)]
+    #[case::up('k', KeyCode::Up)]
+    fn vim_key_moves_in_the_variable_list(#[case] c: char, #[case] arrow: KeyCode) {
+        let model = template_model(TemplateFocus::Variables, FocusMode::EditingVariable);
+        let expected = message_for(&model, key(arrow));
+
+        assert!(expected.is_some());
+        assert_eq!(message_for(&model, key(KeyCode::Char(c))), expected);
+    }
+
+    #[test]
+    fn l_still_loads_the_selected_template() {
+        let model = template_model(TemplateFocus::Picker, FocusMode::Normal);
+
+        assert!(matches!(
+            TuiApp::handle_key_event(&model, key(KeyCode::Char('l'))),
+            Some(Message::LoadTemplate)
+        ));
+    }
+
+    #[rstest]
+    #[case('j')]
+    #[case('k')]
+    #[case('h')]
+    #[case('l')]
+    #[case('g')]
+    #[case('G')]
+    fn vim_letters_are_typed_in_search_mode(#[case] c: char) {
+        let model = Model {
+            file_tree_input_mode: FileTreeInputMode::Search,
+            search_query: "a".to_string(),
+            ..model_on(Tab::FileTree)
+        };
+
+        match TuiApp::handle_key_event(&model, key(KeyCode::Char(c))) {
+            Some(Message::UpdateSearchQuery(query)) => assert_eq!(query, format!("a{c}")),
+            other => panic!("expected the letter to be typed, got {other:?}"),
+        }
+    }
+
+    #[rstest]
+    #[case('j')]
+    #[case('k')]
+    #[case('g')]
+    fn vim_letters_are_typed_in_the_variable_value_editor(#[case] c: char) {
+        let mut model = template_model(TemplateFocus::Variables, FocusMode::EditingVariable);
+        model.template.variables.editing_variable = Some("name".to_string());
+        model.template.variables.show_variable_input = true;
+
+        assert!(matches!(
+            TuiApp::handle_key_event(&model, key(KeyCode::Char(c))),
+            Some(Message::VariableInputChar(typed)) if typed == c
+        ));
+    }
+
+    #[test]
+    fn vim_letters_are_sent_to_the_template_editor() {
+        let model = template_model(TemplateFocus::Editor, FocusMode::EditingTemplate);
+        let j = key(KeyCode::Char('j'));
+
+        assert!(matches!(
+            TuiApp::handle_key_event(&model, j),
+            Some(Message::TemplateEditorInput(sent)) if sent == j
+        ));
+    }
+
+    #[rstest]
+    #[case::ctrl_j(ctrl('j'))]
+    #[case::alt_j(KeyEvent::new(KeyCode::Char('j'), KeyModifiers::ALT))]
+    #[case::plain_d(key(KeyCode::Char('d')))]
+    #[case::alt_ctrl_d(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::CONTROL | KeyModifiers::ALT))]
+    fn other_key_combinations_are_not_navigation(#[case] pressed: KeyEvent) {
+        let model = model_on(Tab::FileTree);
+
+        assert!(TuiApp::handle_key_event(&model, pressed).is_none());
+    }
 }
