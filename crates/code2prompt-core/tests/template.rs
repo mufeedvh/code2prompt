@@ -113,3 +113,26 @@ fn main() {
         assert!(!with_codeblocks_enabled.contains("```"));
     }
 }
+
+mod code_fence {
+    use code2prompt_core::template::{handlebars_setup, render_template};
+    use rstest::rstest;
+    use serde_json::json;
+
+    #[rstest]
+    #[case::no_backticks("let a = 1;", "```")]
+    #[case::inline_code("use `ls` or ``x``", "```")]
+    #[case::nested_block("text\n```sh\nls\n```", "````")]
+    #[case::longer_block("`````\n```\n`````", "``````")]
+    fn default_markdown_fence_outlasts_content(#[case] code: &str, #[case] fence: &str) {
+        let template = include_str!("../src/default_template_md.hbs");
+        let handlebars = handlebars_setup(template, "markdown").unwrap();
+        let data = json!({
+            "files": [{ "path": "a.md", "extension": "md", "code": code }],
+            "no_codeblock": false
+        });
+        let rendered = render_template(&handlebars, "markdown", &data).unwrap();
+
+        assert!(rendered.ends_with(&format!("`a.md`:\n\n{fence}md\n{code}\n{fence}")));
+    }
+}
