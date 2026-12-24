@@ -113,3 +113,44 @@ fn main() {
         assert!(!with_codeblocks_enabled.contains("```"));
     }
 }
+
+mod code_fence {
+    use code2prompt_core::template::{handlebars_setup, render_template};
+    use rstest::rstest;
+    use serde_json::json;
+
+    #[rstest]
+    #[case::no_backticks("let a = 1;", "```")]
+    #[case::inline_code("use `ls` or ``x``", "```")]
+    #[case::nested_block("text\n```sh\nls\n```", "````")]
+    #[case::longer_block("`````\n```\n`````", "``````")]
+    fn default_markdown_fence_outlasts_content(#[case] code: &str, #[case] fence: &str) {
+        let template = include_str!("../src/default_template_md.hbs");
+        let handlebars = handlebars_setup(template, "markdown").unwrap();
+        let data = json!({
+            "files": [{ "path": "a.md", "extension": "md", "code": code }],
+            "no_codeblock": false
+        });
+        let rendered = render_template(&handlebars, "markdown", &data).unwrap();
+
+        assert!(rendered.ends_with(&format!("`a.md`:\n\n{fence}md\n{code}\n{fence}")));
+    }
+}
+
+mod git_templates {
+    use code2prompt_core::template::{handlebars_setup, render_template};
+    use rstest::rstest;
+    use serde_json::json;
+
+    #[rstest]
+    #[case::commit(include_str!("../templates/write-git-commit.hbs"), "git_diff")]
+    #[case::pull_request_diff(include_str!("../templates/write-github-pull-request.hbs"), "git_diff_branch")]
+    #[case::pull_request_log(include_str!("../templates/write-github-pull-request.hbs"), "git_log_branch")]
+    fn fence_outlasts_git_output(#[case] template: &str, #[case] variable: &str) {
+        let handlebars = handlebars_setup(template, "git").unwrap();
+        let data = json!({ variable: " ```\n+code" });
+        let rendered = render_template(&handlebars, "git", &data).unwrap();
+
+        assert!(rendered.contains("````\n ```\n+code\n````"));
+    }
+}

@@ -21,9 +21,9 @@ Code Map:
 {{#if code}}
 `{{path}}`:
 
-{{#unless ../no_codeblock}}```{{extension}}
+{{#unless ../no_codeblock}}{{code_fence code}}{{extension}}
 {{code}}
-```{{else}}
+{{code_fence code}}{{else}}
 {{code}}
 {{/unless}}
 
