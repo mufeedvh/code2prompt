@@ -136,3 +136,21 @@ mod code_fence {
         assert!(rendered.ends_with(&format!("`a.md`:\n\n{fence}md\n{code}\n{fence}")));
     }
 }
+
+mod git_templates {
+    use code2prompt_core::template::{handlebars_setup, render_template};
+    use rstest::rstest;
+    use serde_json::json;
+
+    #[rstest]
+    #[case::commit(include_str!("../templates/write-git-commit.hbs"), "git_diff")]
+    #[case::pull_request_diff(include_str!("../templates/write-github-pull-request.hbs"), "git_diff_branch")]
+    #[case::pull_request_log(include_str!("../templates/write-github-pull-request.hbs"), "git_log_branch")]
+    fn fence_outlasts_git_output(#[case] template: &str, #[case] variable: &str) {
+        let handlebars = handlebars_setup(template, "git").unwrap();
+        let data = json!({ variable: " ```\n+code" });
+        let rendered = render_template(&handlebars, "git", &data).unwrap();
+
+        assert!(rendered.contains("````\n ```\n+code\n````"));
+    }
+}
