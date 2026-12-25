@@ -35,6 +35,14 @@ mod handlebars {
         let variables = extract_undefined_variables(template_str);
         assert_eq!(variables, vec!["name", "language", "framework"]);
     }
+
+    #[test]
+    fn ignores_handlebars_keywords() {
+        let template_str =
+            "{{#if git_diff}}{{ name }}{{else}}none{{/if}}{{#each files}}{{this}}{{/each}}";
+        let variables = extract_undefined_variables(template_str);
+        assert_eq!(variables, vec!["name"]);
+    }
 }
 
 mod rendering {
