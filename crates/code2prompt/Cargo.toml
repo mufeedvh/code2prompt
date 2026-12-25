@@ -1,6 +1,6 @@
 [package]
 name = "code2prompt"
-version = "4.3.0"
+version = "4.4.0"
 edition = "2024"
 description = "Command-line interface for code2prompt"
 license = "MIT"
@@ -18,7 +18,7 @@ wayland = ["arboard/wayland-data-control"]
 entity-map = ["code2prompt_core/entity-map"]
 
 [dependencies]
-code2prompt_core = { path = "../code2prompt-core", version = "4.3.0" }
+code2prompt_core = { path = "../code2prompt-core", version = "4.4.0" }
 clap = { workspace = true }
 env_logger = { workspace = true }
 arboard = { workspace = true }

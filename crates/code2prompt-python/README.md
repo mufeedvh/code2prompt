@@ -83,8 +83,9 @@ config = Code2PromptConfig(
 )
 ```
 
-`Code2PromptConfig` exposes the user-facing fields from core 4.3. The optional Rust
-`entity-map` feature is not included in the Python wheels.
+`Code2PromptConfig` exposes the configuration fields supported by the Python bindings.
+The Python wheels omit the optional Rust `entity-map` feature, which also powers
+code compression.
 
 ## Session API
 
