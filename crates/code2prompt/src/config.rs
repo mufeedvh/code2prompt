@@ -174,9 +174,11 @@ pub fn build_session(
         .token_map_enabled(args.token_map || cfg_token_map_enabled || tui_mode)
         .deselected(args.deselected || cfg_deselected);
 
-    // User variables from config (if available)
+    // User variables and processor settings have no CLI flags, so they come from config
     if let Some(c) = cfg {
-        configuration.user_variables(c.user_variables.clone());
+        configuration
+            .user_variables(c.user_variables.clone())
+            .processors(c.processors.clone());
     }
 
     let session = Code2PromptSession::new(configuration.build()?);
