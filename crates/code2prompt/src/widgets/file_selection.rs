@@ -171,7 +171,7 @@ impl<'a> StatefulWidget for FileSelectionWidget<'a> {
 
         // Instructions
         let instructions = Paragraph::new(
-            "Enter: Run Analysis | ↑↓: Navigate | Space: Select/Deselect | ←→: Expand/Collapse | PgUp/PgDn: Scroll | S: Search Mode | Esc: Exit"
+            "Enter: Run Analysis | ↑↓/jk: Navigate | Space: Select/Deselect | ←→/hl: Expand/Collapse | PgUp/PgDn: Scroll | S: Search Mode | Esc: Exit"
         )
         .block(Block::default().borders(Borders::ALL).title("Controls"))
         .style(Style::default().fg(Color::Gray));

@@ -51,10 +51,11 @@ impl<'a> StatefulWidget for StatisticsByExtensionWidget<'a> {
             Widget::render(placeholder_widget, layout[0], buf);
 
             // Instructions
-            let instructions =
-                Paragraph::new("Enter: Run Analysis | ←→: Switch View | Tab/Shift+Tab: Switch Tab")
-                    .block(Block::default().borders(Borders::ALL).title("Controls"))
-                    .style(Style::default().fg(Color::Gray));
+            let instructions = Paragraph::new(
+                "Enter: Run Analysis | ←→/hl: Switch View | Tab/Shift+Tab: Switch Tab",
+            )
+            .block(Block::default().borders(Borders::ALL).title("Controls"))
+            .style(Style::default().fg(Color::Gray));
             Widget::render(instructions, layout[1], buf);
             return;
         }
@@ -218,7 +219,7 @@ impl<'a> StatefulWidget for StatisticsByExtensionWidget<'a> {
         Widget::render(extensions_widget, layout[0], buf);
 
         // Instructions
-        let instructions = Paragraph::new("Enter: Run Analysis | ←→: Switch View | ↑↓/PgUp/PgDn: Scroll | Tab/Shift+Tab: Switch Tab")
+        let instructions = Paragraph::new("Enter: Run Analysis | ←→/hl: Switch View | ↑↓/jk/PgUp/PgDn: Scroll | Tab/Shift+Tab: Switch Tab")
             .block(Block::default().borders(Borders::ALL).title("Controls"))
             .style(Style::default().fg(Color::Gray));
         Widget::render(instructions, layout[1], buf);

@@ -192,7 +192,7 @@ impl<'a> Widget for StatisticsOverviewWidget<'a> {
 
         // Instructions
         let instructions =
-            Paragraph::new("Enter: Run Analysis | ←→: Switch View | Tab/Shift+Tab: Switch Tab")
+            Paragraph::new("Enter: Run Analysis | ←→/hl: Switch View | Tab/Shift+Tab: Switch Tab")
                 .block(Block::default().borders(Borders::ALL).title("Controls"))
                 .style(Style::default().fg(Color::Gray));
         Widget::render(instructions, layout[1], buf);
