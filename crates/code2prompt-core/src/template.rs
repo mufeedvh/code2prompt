@@ -87,6 +87,8 @@ pub fn handlebars_setup(template_str: &str, template_name: &str) -> Result<Handl
 /// - `absolute_code_path`, `source_tree`, `files`, `path`, `code`, `extension`
 /// - `no_codeblock`, `git_diff`, `git_diff_branch`, `git_log_branch`
 ///
+/// The Handlebars keywords `else` and `this` are skipped as well.
+///
 /// # Arguments
 ///
 /// * `template` - The Handlebars template string to analyze
@@ -115,7 +117,10 @@ pub fn extract_undefined_variables(template: &str) -> Vec<String> {
         "no_codeblock",
         "git_diff",
         "git_diff_branch",
-        "git_log_branch"
+        "git_log_branch",
+        // Handlebars syntax that looks like a variable
+        "else",
+        "this",
     ];
     let re = Regex::new(r"\{\{\s*(?P<var>[a-zA-Z_][a-zA-Z_0-9]*)\s*\}\}").unwrap();
     re.captures_iter(template)
