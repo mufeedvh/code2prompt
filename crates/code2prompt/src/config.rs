@@ -6,7 +6,7 @@
 
 use anyhow::{Context, Result};
 use code2prompt_core::{
-    configuration::Code2PromptConfig,
+    configuration::{Code2PromptConfig, resolve_max_file_size},
     session::Code2PromptSession,
     sort::FileSortMethod,
     template::{OutputFormat, extract_undefined_variables},
@@ -161,6 +161,9 @@ pub fn build_session(
     let cfg_token_map_enabled = cfg.map(|c| c.token_map_enabled).unwrap_or(false);
     let cfg_deselected = cfg.map(|c| c.deselected).unwrap_or(false);
 
+    let max_file_size =
+        resolve_max_file_size(args.max_file_size.or_else(|| cfg.and_then(|c| c.max_file_size)));
+
     configuration
         .diff_enabled(args.diff || cfg_diff_enabled)
         .diff_branches(diff_branches)
@@ -172,7 +175,8 @@ pub fn build_session(
         .compress(args.compress)
         .follow_symlinks(args.follow_symlinks)
         .token_map_enabled(args.token_map || cfg_token_map_enabled || tui_mode)
-        .deselected(args.deselected || cfg_deselected);
+        .deselected(args.deselected || cfg_deselected)
+        .max_file_size(max_file_size);
 
     // User variables and processor settings have no CLI flags, so they come from config
     if let Some(c) = cfg {

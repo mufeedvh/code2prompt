@@ -158,6 +158,10 @@ pub struct Cli {
     #[clap(long)]
     pub deselected: bool,
 
+    /// Maximum file size in bytes to read and tokenize (0 disables the limit, default: 10485760)
+    #[clap(long, value_name = "BYTES")]
+    pub max_file_size: Option<u64>,
+
     #[arg(long, hide = true)]
     pub clipboard_daemon: bool,
 }

@@ -11,6 +11,9 @@ use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
+/// Default maximum raw size (in bytes) for reading and tokenizing a single file.
+pub const DEFAULT_MAX_FILE_SIZE: u64 = 10 * 1024 * 1024;
+
 /// Configuration object defining preferences and filters for code prompt generation.
 /// 
 /// This stateless object can be cloned freely and shared across multiple sessions.
@@ -29,7 +32,7 @@ use std::path::PathBuf;
 /// 
 /// # Errors
 /// `build()` returns `ConfigError` if validation fails.
-#[derive(Debug, Clone, Default, Builder)]
+#[derive(Debug, Clone, Builder)]
 #[builder(setter(into), default)]
 pub struct Code2PromptConfig {
     /// Path to the root directory of the codebase.
@@ -137,6 +140,48 @@ pub struct Code2PromptConfig {
 
     /// Settings for file-type processors (e.g. Jupyter notebooks).
     pub processors: FileProcessorsConfig,
+
+    /// Maximum raw file size in bytes to read and tokenize.
+    ///
+    /// Files strictly larger than this limit are skipped. Set to `None` to disable the limit.
+    ///
+    /// Default: `Some(DEFAULT_MAX_FILE_SIZE)` (10 MiB)
+    pub max_file_size: Option<u64>,
+}
+
+impl Default for Code2PromptConfig {
+    fn default() -> Self {
+        Self {
+            path: PathBuf::default(),
+            include_patterns: Vec::new(),
+            exclude_patterns: Vec::new(),
+            line_numbers: false,
+            absolute_path: false,
+            full_directory_tree: false,
+            no_codeblock: false,
+            follow_symlinks: false,
+            entity_map: false,
+            compress: false,
+            hidden: false,
+            no_ignore: false,
+            sort_method: None,
+            output_format: OutputFormat::default(),
+            custom_template: None,
+            encoding: TokenizerType::default(),
+            token_format: TokenFormat::default(),
+            diff_enabled: false,
+            diff_branches: None,
+            diff_files: None,
+            log_branches: None,
+            template_name: String::new(),
+            template_str: String::new(),
+            user_variables: HashMap::new(),
+            token_map_enabled: false,
+            deselected: false,
+            processors: FileProcessorsConfig::default(),
+            max_file_size: Some(DEFAULT_MAX_FILE_SIZE),
+        }
+    }
 }
 
 impl Code2PromptConfig {
@@ -216,6 +261,10 @@ pub struct TomlConfig {
 
     /// File processor settings (nested tables such as `[processors.ipynb]`)
     pub processors: FileProcessorsConfig,
+
+    /// Maximum raw file size in bytes to read and tokenize (`0` disables the limit).
+    /// When omitted, defaults to [`DEFAULT_MAX_FILE_SIZE`].
+    pub max_file_size: Option<u64>,
 }
 
 impl TomlConfig {
@@ -278,9 +327,19 @@ impl TomlConfig {
             .user_variables(self.user_variables.clone())
             .token_map_enabled(self.token_map_enabled)
             .deselected(self.deselected)
-            .processors(self.processors.clone());
+            .processors(self.processors.clone())
+            .max_file_size(resolve_max_file_size(self.max_file_size));
 
         builder.build().unwrap_or_default()
+    }
+}
+
+/// Resolves a CLI/TOML `max_file_size` setting (`0` means unlimited, omitted uses default).
+pub fn resolve_max_file_size(configured: Option<u64>) -> Option<u64> {
+    match configured {
+        Some(0) => None,
+        Some(limit) => Some(limit),
+        None => Some(DEFAULT_MAX_FILE_SIZE),
     }
 }
 
@@ -321,6 +380,7 @@ pub fn export_config_to_toml(config: &Code2PromptConfig) -> Result<String, toml:
         token_map_enabled: config.token_map_enabled,
         deselected: config.deselected,
         processors: config.processors.clone(),
+        max_file_size: Some(config.max_file_size.unwrap_or(0)),
     };
 
     toml_config.to_string()

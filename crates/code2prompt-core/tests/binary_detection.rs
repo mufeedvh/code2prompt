@@ -286,3 +286,76 @@ mod mixed_content {
         assert!(!file_paths.iter().any(|p| p.contains("logo.png")));
     }
 }
+
+mod file_size {
+    use super::*;
+    use code2prompt_core::configuration::DEFAULT_MAX_FILE_SIZE;
+
+    #[test]
+    fn enforces_max_file_size_boundaries() {
+        let temp_dir = TempDir::new().unwrap();
+        let base_path = temp_dir.path();
+
+        fs::write(base_path.join("below.txt"), "123456789").unwrap();
+        fs::write(base_path.join("exact.txt"), "0123456789").unwrap();
+        fs::write(base_path.join("above.txt"), "0123456789a").unwrap();
+
+        let config = Code2PromptConfig::builder()
+            .path(base_path.to_path_buf())
+            .max_file_size(Some(10))
+            .build()
+            .unwrap();
+
+        let (_, files) = traverse_directory(&config, None).unwrap();
+        let file_paths: Vec<&str> = files.iter().map(|f| f.path.as_str()).collect();
+
+        assert!(file_paths.contains(&"below.txt"));
+        assert!(file_paths.contains(&"exact.txt"));
+        assert!(!file_paths.contains(&"above.txt"));
+    }
+
+    #[test]
+    fn skips_files_above_default_limit() {
+        let temp_dir = TempDir::new().unwrap();
+        let base_path = temp_dir.path();
+
+        fs::write(base_path.join("small.txt"), "ok").unwrap();
+        let oversized = vec![b'a'; (DEFAULT_MAX_FILE_SIZE + 1) as usize];
+        fs::write(base_path.join("huge.txt"), oversized).unwrap();
+
+        let config = Code2PromptConfig::builder()
+            .path(base_path.to_path_buf())
+            .build()
+            .unwrap();
+
+        assert_eq!(config.max_file_size, Some(DEFAULT_MAX_FILE_SIZE));
+        let (_, files) = traverse_directory(&config, None).unwrap();
+        let file_paths: Vec<&str> = files.iter().map(|f| f.path.as_str()).collect();
+
+        assert_eq!(file_paths, vec!["small.txt"]);
+    }
+
+    #[test]
+    fn zero_limit_skips_non_empty_files_and_none_disables_limit() {
+        let temp_dir = TempDir::new().unwrap();
+        let base_path = temp_dir.path();
+        fs::write(base_path.join("note.txt"), "hello").unwrap();
+
+        let zero_cfg = Code2PromptConfig::builder()
+            .path(base_path.to_path_buf())
+            .max_file_size(Some(0))
+            .build()
+            .unwrap();
+        let (_, zero_files) = traverse_directory(&zero_cfg, None).unwrap();
+        assert!(zero_files.is_empty());
+
+        let unlimited_cfg = Code2PromptConfig::builder()
+            .path(base_path.to_path_buf())
+            .max_file_size(None)
+            .build()
+            .unwrap();
+        let (_, unlimited_files) = traverse_directory(&unlimited_cfg, None).unwrap();
+        assert_eq!(unlimited_files.len(), 1);
+        assert_eq!(unlimited_files[0].path, "note.txt");
+    }
+}

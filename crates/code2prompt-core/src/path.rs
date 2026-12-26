@@ -1,5 +1,5 @@
 //! This module contains the functions for traversing the directory and processing the files.
-use crate::configuration::Code2PromptConfig;
+use crate::configuration::{Code2PromptConfig, DEFAULT_MAX_FILE_SIZE};
 use crate::entity_map::{EntitySummary, extract_entities};
 use crate::file_processor;
 use crate::filter::{build_globset, should_include_file};
@@ -202,34 +202,70 @@ fn process_files_parallel(
     Ok(files.into_iter().flatten().collect())
 }
 
-/// Read file with single-pass binary detection
+enum ReadFileOutcome {
+    Text(Vec<u8>),
+    Binary,
+    TooLarge(u64),
+}
+
+/// Read file with single-pass binary detection and an enforced size limit.
 ///
-/// Reads file incrementally: first 8KB for binary detection, then remainder if text.
-fn read_file_with_binary_check(path: &Path, file_size: u64) -> std::io::Result<Option<Vec<u8>>> {
+/// Reads up to 8KB for binary detection before allocating for the remainder.
+/// The byte limit is checked against metadata and re-enforced while reading so
+/// files that grow after `metadata()` or report a stale size cannot bypass it.
+fn read_file_with_binary_check(
+    path: &Path,
+    file_size: u64,
+    max_file_size: Option<u64>,
+) -> std::io::Result<ReadFileOutcome> {
     const SAMPLE_SIZE: usize = 8192;
 
+    if let Some(limit) = max_file_size
+        && file_size > limit
+    {
+        return Ok(ReadFileOutcome::TooLarge(limit));
+    }
+
     let mut file = fs::File::open(path)?;
-    let mut buffer = Vec::with_capacity(file_size.min(1024 * 1024 * 10) as usize); // Cap at 10MB initial allocation
 
-    // Read first chunk for binary detection
-    let bytes_to_read = SAMPLE_SIZE.min(file_size as usize);
-    let mut sample_buffer = vec![0u8; bytes_to_read];
-    file.read_exact(&mut sample_buffer)?;
+    let sample_limit = max_file_size.map_or(SAMPLE_SIZE as u64, |limit| limit.min(SAMPLE_SIZE as u64));
+    let mut sample_buffer = Vec::with_capacity(file_size.min(sample_limit) as usize);
+    file.by_ref()
+        .take(sample_limit)
+        .read_to_end(&mut sample_buffer)?;
 
-    // Check if binary
     if inspect(&sample_buffer) == ContentType::BINARY {
-        return Ok(None); // Return None for binary files
+        return Ok(ReadFileOutcome::Binary);
     }
 
-    // It's text! Add sample to buffer and read the rest
-    buffer.extend_from_slice(&sample_buffer);
+    let mut buffer = sample_buffer;
+    if buffer.len() as u64 == sample_limit {
+        if file_size > buffer.len() as u64 {
+            let remaining_hint = file_size - buffer.len() as u64;
+            let reserve_cap = max_file_size.map_or(DEFAULT_MAX_FILE_SIZE, |limit| {
+                limit
+                    .saturating_sub(buffer.len() as u64)
+                    .min(DEFAULT_MAX_FILE_SIZE)
+            });
+            buffer.reserve(remaining_hint.min(reserve_cap) as usize);
+        }
 
-    // Read remaining bytes if file is larger than sample
-    if file_size > SAMPLE_SIZE as u64 {
-        file.read_to_end(&mut buffer)?;
+        if let Some(limit) = max_file_size {
+            let remaining_limit = limit.saturating_sub(buffer.len() as u64);
+            if let Some(read_cap) = remaining_limit.checked_add(1) {
+                file.by_ref().take(read_cap).read_to_end(&mut buffer)?;
+                if buffer.len() as u64 > limit {
+                    return Ok(ReadFileOutcome::TooLarge(limit));
+                }
+            } else {
+                file.read_to_end(&mut buffer)?;
+            }
+        } else {
+            file.read_to_end(&mut buffer)?;
+        }
     }
 
-    Ok(Some(buffer))
+    Ok(ReadFileOutcome::Text(buffer))
 }
 
 /// Process a single file and return its FileEntry representation
@@ -238,10 +274,18 @@ fn process_single_file(file_info: &FileToProcess, config: &Code2PromptConfig) ->
     let relative_path = &file_info.relative_path;
     let metadata = &file_info.metadata;
 
-    let code_bytes = match read_file_with_binary_check(path, metadata.len()) {
-        Ok(Some(bytes)) => bytes,
-        Ok(None) => {
+    let code_bytes = match read_file_with_binary_check(path, metadata.len(), config.max_file_size) {
+        Ok(ReadFileOutcome::Text(bytes)) => bytes,
+        Ok(ReadFileOutcome::Binary) => {
             debug!("Skipped binary file: {}", path.display());
+            return None;
+        }
+        Ok(ReadFileOutcome::TooLarge(limit)) => {
+            log::warn!(
+                "Skipped file exceeding max_file_size ({} bytes): {}",
+                limit,
+                path.display()
+            );
             return None;
         }
         Err(e) => {
@@ -402,5 +446,69 @@ pub fn wrap_code_block(code: &str, line_numbers: bool) -> String {
             .collect()
     } else {
         code.to_string()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn write_temp_file(dir: &Path, name: &str, bytes: &[u8]) -> PathBuf {
+        let path = dir.join(name);
+        fs::write(&path, bytes).unwrap();
+        path
+    }
+
+    #[test]
+    fn enforces_limit_when_metadata_size_is_stale_or_grows() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = write_temp_file(dir.path(), "grew.txt", b"0123456789abcdef");
+
+        let outcome = read_file_with_binary_check(&path, 0, Some(10)).unwrap();
+        assert!(matches!(outcome, ReadFileOutcome::TooLarge(10)));
+
+        let outcome = read_file_with_binary_check(&path, 0, Some(0)).unwrap();
+        assert!(matches!(outcome, ReadFileOutcome::TooLarge(0)));
+    }
+
+    #[test]
+    fn enforces_limit_across_sample_boundary_when_metadata_is_stale() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = vec![b'a'; 8192 + 100];
+        let path = write_temp_file(dir.path(), "large.txt", &data);
+
+        let too_large = read_file_with_binary_check(&path, 8192, Some(8192 + 99)).unwrap();
+        assert!(matches!(too_large, ReadFileOutcome::TooLarge(8291)));
+
+        let exact = read_file_with_binary_check(&path, 8192, Some(8192 + 100)).unwrap();
+        match exact {
+            ReadFileOutcome::Text(bytes) => assert_eq!(bytes.len(), data.len()),
+            _ => panic!("expected file at exact limit to be read"),
+        }
+    }
+
+    #[test]
+    fn reads_file_that_shrank_below_metadata_size() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = write_temp_file(dir.path(), "shrank.txt", b"hello");
+
+        let outcome = read_file_with_binary_check(&path, 100, Some(200)).unwrap();
+        match outcome {
+            ReadFileOutcome::Text(bytes) => assert_eq!(bytes, b"hello"),
+            _ => panic!("expected shortened text file to be read"),
+        }
+    }
+
+    #[test]
+    fn allows_large_file_when_limit_disabled() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = vec![b'x'; 8192 + 50];
+        let path = write_temp_file(dir.path(), "unlimited.txt", &data);
+
+        let outcome = read_file_with_binary_check(&path, data.len() as u64, None).unwrap();
+        match outcome {
+            ReadFileOutcome::Text(bytes) => assert_eq!(bytes.len(), data.len()),
+            _ => panic!("expected text file to be read without limit"),
+        }
     }
 }

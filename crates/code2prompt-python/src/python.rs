@@ -366,6 +366,7 @@ impl From<&PyCode2PromptConfig> for Code2PromptConfig {
             token_map_enabled: value.token_map_enabled,
             deselected: value.deselected,
             processors: FileProcessorsConfig::from(&value.processors),
+            max_file_size: Some(code2prompt_core::configuration::DEFAULT_MAX_FILE_SIZE),
         }
     }
 }
