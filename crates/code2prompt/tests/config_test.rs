@@ -146,6 +146,36 @@ line_numbers = true
         .stdout(contains("print('excluded')").not());
 }
 
+/// Test that `[processors.ipynb]` settings reach the CLI session
+#[test]
+fn test_local_config_processor_settings_applied() {
+    let temp_dir = TempDir::new().expect("Should create temp dir");
+
+    let toml_content = r#"
+default_output = "stdout"
+include_patterns = ["*.ipynb"]
+
+[processors.ipynb]
+max_code_cells = 1
+"#;
+    fs::write(temp_dir.path().join(".c2pconfig"), toml_content).expect("Should write config file");
+
+    let notebook = r#"{"cells": [
+        {"cell_type": "code", "source": ["first_cell = 1"]},
+        {"cell_type": "code", "source": ["second_cell = 2"]}
+    ]}"#;
+    fs::write(temp_dir.path().join("nb.ipynb"), notebook).expect("Should write notebook");
+
+    let mut cmd = assert_cmd::cargo::cargo_bin_cmd!("code2prompt");
+    cmd.current_dir(temp_dir.path())
+        .arg(".")
+        .assert()
+        .success()
+        .stdout(contains("first_cell = 1"))
+        .stdout(contains("second_cell = 2").not())
+        .stdout(contains("1 more code cells omitted"));
+}
+
 /// Test new Unix-style default behavior (stdout)
 #[test]
 fn test_unix_style_default_stdout() {
