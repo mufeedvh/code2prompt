@@ -169,7 +169,11 @@ mod write_to_file {
     #[test]
     fn creates_missing_parent_directories() {
         let temp_dir = tempfile::TempDir::new().unwrap();
-        let output = temp_dir.path().join("nested").join("output").join("report.md");
+        let output = temp_dir
+            .path()
+            .join("nested")
+            .join("output")
+            .join("report.md");
         let output_str = output.to_str().unwrap();
 
         write_to_file(output_str, "# Report").unwrap();
@@ -183,9 +187,9 @@ mod write_to_file {
         let output = temp_dir.path().join("report.md");
         let output_str = output.to_str().unwrap();
 
-        write_to_file(output_str, "first").unwrap();
-        write_to_file(output_str, "second").unwrap();
+        write_to_file(output_str, "original content").unwrap();
+        write_to_file(output_str, "new").unwrap();
 
-        assert_eq!(std::fs::read_to_string(&output).unwrap(), "second");
+        assert_eq!(std::fs::read_to_string(&output).unwrap(), "new");
     }
 }
