@@ -440,3 +440,97 @@ mod formatting {
         assert_eq!(buf, b"Binary files a/x and b/x differ\n");
     }
 }
+
+mod subdirectory {
+    use super::*;
+    use code2prompt_core::git::get_git_diff_file_paths;
+    use std::collections::HashSet;
+    use std::path::{Path, PathBuf};
+
+    const FILES: [&str; 3] = ["root.txt", "app/[id]/page.txt", "app/[id]2/page.txt"];
+
+    /// Write every file with the given content and commit it on the current branch.
+    fn commit_files(repo: &Repository, content: &str) {
+        let mut index = repo.index().unwrap();
+        for file in FILES {
+            let path = repo.workdir().unwrap().join(file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, content).unwrap();
+            index.add_path(Path::new(file)).unwrap();
+        }
+        index.write().unwrap();
+        let tree = repo.find_tree(index.write_tree().unwrap()).unwrap();
+        let signature = Signature::now("Test", "test@example.com").unwrap();
+        let parent = repo.head().ok().map(|head| head.peel_to_commit().unwrap());
+        repo.commit(
+            Some("HEAD"),
+            &signature,
+            &signature,
+            content,
+            &tree,
+            &parent.iter().collect::<Vec<_>>(),
+        )
+        .unwrap();
+    }
+
+    fn repo_with_feature_branch() -> (TempDir, Repository) {
+        let temp_dir = TempDir::new().unwrap();
+        let repo = Repository::init_opts(
+            temp_dir.path(),
+            RepositoryInitOptions::new().initial_head("master"),
+        )
+        .unwrap();
+        commit_files(&repo, "first");
+        {
+            let first = repo.head().unwrap().peel_to_commit().unwrap();
+            repo.branch("feature", &first, false).unwrap();
+        }
+        repo.set_head("refs/heads/feature").unwrap();
+        commit_files(&repo, "second");
+        (temp_dir, repo)
+    }
+
+    fn changed_files(diff: &str) -> Vec<&str> {
+        diff.lines()
+            .filter_map(|line| line.strip_prefix("+++ b/"))
+            .collect()
+    }
+
+    #[test]
+    fn staged_diff_is_limited_to_the_subdirectory() {
+        let (temp_dir, repo) = repo_with_feature_branch();
+        let mut index = repo.index().unwrap();
+        for file in FILES {
+            fs::write(temp_dir.path().join(file), "third").unwrap();
+            index.add_path(Path::new(file)).unwrap();
+        }
+        index.write().unwrap();
+
+        let diff = get_git_diff(&temp_dir.path().join("app/[id]")).unwrap();
+        assert_eq!(changed_files(&diff), ["app/[id]/page.txt"]);
+        assert!(!diff.contains("Some changes are not staged"));
+
+        let diff = get_git_diff(temp_dir.path()).unwrap();
+        assert_eq!(changed_files(&diff).len(), FILES.len());
+    }
+
+    #[test]
+    fn branch_diff_is_limited_to_the_subdirectory() {
+        let (temp_dir, _repo) = repo_with_feature_branch();
+        let subdirectory = temp_dir.path().join("app/[id]");
+
+        let diff = get_git_diff_between_branches(&subdirectory, "master", "feature").unwrap();
+        assert_eq!(changed_files(&diff), ["app/[id]/page.txt"]);
+
+        // The traversal of the subdirectory looks its files up in this set
+        let paths = get_git_diff_file_paths(&subdirectory, "master", "feature").unwrap();
+        assert_eq!(paths, HashSet::from([PathBuf::from("page.txt")]));
+    }
+
+    #[test]
+    fn log_is_available_in_the_subdirectory() {
+        let (temp_dir, _repo) = repo_with_feature_branch();
+        let log = get_git_log(&temp_dir.path().join("app"), "master", "feature").unwrap();
+        assert!(log.trim_end().ends_with(" - second"));
+    }
+}

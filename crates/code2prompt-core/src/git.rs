@@ -33,6 +33,40 @@ pub fn write_diff_line(buf: &mut Vec<u8>, origin: char, content: &[u8]) {
     buf.extend_from_slice(content);
 }
 
+/// Open the repository containing `path`, which may be one of its subdirectories.
+///
+/// Also returns the location of `path` inside the working tree, empty at its root.
+fn open_repository(path: &Path) -> Result<(Repository, PathBuf)> {
+    info!("Opening repository at path: {:?}", path);
+    let repo = Repository::discover(path).context("Failed to open repository")?;
+
+    let subpath = match repo.workdir() {
+        Some(workdir) => path
+            .canonicalize()?
+            .strip_prefix(workdir.canonicalize()?)
+            .map(Path::to_path_buf)
+            .unwrap_or_default(),
+        None => PathBuf::new(),
+    };
+
+    Ok((repo, subpath))
+}
+
+/// Diff options limited to `subpath`, or to the whole repository when it is empty.
+fn diff_options(subpath: &Path) -> DiffOptions {
+    let mut options = DiffOptions::new();
+    options.ignore_whitespace(true);
+    if !subpath.as_os_str().is_empty() {
+        // Git separates paths with `/` on every platform. Matching is literal, so
+        // that a directory such as `[id]` is not read as a glob.
+        let pathspec: Vec<_> = subpath.iter().map(|part| part.to_string_lossy()).collect();
+        options
+            .disable_pathspec_match(true)
+            .pathspec(pathspec.join("/"));
+    }
+    options
+}
+
 /// Extract git diff for staged changes in repository.
 /// 
 /// Generates diff between HEAD and index to show staged changes, with additional
@@ -54,19 +88,14 @@ pub fn write_diff_line(buf: &mut Vec<u8>, origin: char, content: &[u8]) {
 /// - HEAD reference is missing or corrupt
 /// - Git operations fail during diff generation
 pub fn get_git_diff(repo_path: &Path) -> Result<String> {
-    info!("Opening repository at path: {:?}", repo_path);
-    let repo = Repository::open(repo_path).context("Failed to open repository")?;
+    let (repo, subpath) = open_repository(repo_path)?;
 
     let head = repo.head().context("Failed to get repository head")?;
     let head_tree = head.peel_to_tree().context("Failed to peel to tree")?;
 
     // Generate diff for staged changes (HEAD vs. index)
     let staged_diff = repo
-        .diff_tree_to_index(
-            Some(&head_tree),
-            None,
-            Some(DiffOptions::new().ignore_whitespace(true)),
-        )
+        .diff_tree_to_index(Some(&head_tree), None, Some(&mut diff_options(&subpath)))
         .context("Failed to generate diff for staged changes")?;
 
     let mut staged_diff_text = Vec::new();
@@ -86,7 +115,7 @@ pub fn get_git_diff(repo_path: &Path) -> Result<String> {
 
     // Generate diff for unstaged changes (index vs. working directory)
     let unstaged_diff = repo
-        .diff_index_to_workdir(None, Some(DiffOptions::new().ignore_whitespace(true)))
+        .diff_index_to_workdir(None, Some(&mut diff_options(&subpath)))
         .context("Failed to generate diff for unstaged changes")?;
 
     let mut unstaged_diff_text = Vec::new();
@@ -124,8 +153,7 @@ pub fn get_git_diff_between_branches(
     branch1: &str,
     branch2: &str,
 ) -> Result<String> {
-    info!("Opening repository at path: {:?}", repo_path);
-    let repo = Repository::open(repo_path).context("Failed to open repository")?;
+    let (repo, subpath) = open_repository(repo_path)?;
 
     for branch in [branch1, branch2].iter() {
         if !branch_exists(&repo, branch) {
@@ -143,7 +171,7 @@ pub fn get_git_diff_between_branches(
         .diff_tree_to_tree(
             Some(&branch1_tree),
             Some(&branch2_tree),
-            Some(DiffOptions::new().ignore_whitespace(true)),
+            Some(&mut diff_options(&subpath)),
         )
         .context("Failed to generate diff between branches")?;
 
@@ -180,8 +208,7 @@ pub fn get_git_diff_file_paths(
     branch1: &str,
     branch2: &str,
 ) -> Result<HashSet<PathBuf>> {
-    info!("Opening repository at path: {:?}", repo_path);
-    let repo = Repository::open(repo_path).context("Failed to open repository")?;
+    let (repo, subpath) = open_repository(repo_path)?;
 
     for branch in [branch1, branch2].iter() {
         if !branch_exists(&repo, branch) {
@@ -199,17 +226,20 @@ pub fn get_git_diff_file_paths(
         .diff_tree_to_tree(
             Some(&branch1_tree),
             Some(&branch2_tree),
-            Some(DiffOptions::new().ignore_whitespace(true)),
+            Some(&mut diff_options(&subpath)),
         )
         .context("Failed to generate diff between branches")?;
 
     let mut paths = HashSet::new();
     for delta in diff.deltas() {
-        if let Some(path) = delta.old_file().path() {
-            paths.insert(path.to_path_buf());
-        }
-        if let Some(path) = delta.new_file().path() {
-            paths.insert(path.to_path_buf());
+        for path in [delta.old_file().path(), delta.new_file().path()]
+            .into_iter()
+            .flatten()
+        {
+            // Traversal compares paths relative to `repo_path`, not to the repository root.
+            if let Ok(path) = path.strip_prefix(&subpath) {
+                paths.insert(path.to_path_buf());
+            }
         }
     }
 
@@ -232,8 +262,7 @@ pub fn get_git_diff_file_paths(
 ///
 /// * `Result<String, git2::Error>` - The git log as a string or an error
 pub fn get_git_log(repo_path: &Path, branch1: &str, branch2: &str) -> Result<String> {
-    info!("Opening repository at path: {:?}", repo_path);
-    let repo = Repository::open(repo_path).context("Failed to open repository")?;
+    let (repo, _) = open_repository(repo_path)?;
 
     for branch in [branch1, branch2].iter() {
         if !branch_exists(&repo, branch) {
