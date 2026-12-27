@@ -52,6 +52,8 @@ pub mod entity_map;
 pub mod file_processor;
 pub mod filter;
 pub mod git;
+#[cfg(feature = "entity-map")]
+pub mod graph;
 pub mod path;
 pub mod selection;
 pub mod session;
