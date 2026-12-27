@@ -61,6 +61,15 @@ mod rendering {
             Err(e) => panic!("Template rendering failed: {}", e),
         }
     }
+
+    #[test]
+    fn normalizes_crlf_template_line_endings() {
+        let template_str = "line1\r\nline2\r\n";
+        let handlebars = handlebars_setup(template_str, "crlf").unwrap();
+        let rendered = render_template(&handlebars, "crlf", &json!({})).unwrap();
+
+        assert_eq!(rendered, "line1\nline2");
+    }
 }
 
 mod xml {

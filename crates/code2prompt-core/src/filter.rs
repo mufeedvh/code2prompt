@@ -6,7 +6,39 @@ use bracoxide::explode;
 use colored::*;
 use globset::{Glob, GlobSet, GlobSetBuilder};
 use log::{debug, warn};
+use std::borrow::Cow;
 use std::path::Path;
+
+/// Normalize path separators in a glob pattern for the current platform.
+///
+/// Windows accepts both `/` and `\` as path separators, so backslashes are
+/// converted to `/`. Other platforms only treat `/` as a separator, so the
+/// pattern is left untouched (where `\` is a glob escape character).
+fn normalize_pattern_separators(pattern: &str) -> Cow<'_, str> {
+    #[cfg(windows)]
+    {
+        if pattern.contains('\\') {
+            return Cow::Owned(pattern.replace('\\', "/"));
+        }
+    }
+    Cow::Borrowed(pattern)
+}
+
+/// Match a path against a globset using platform-appropriate separators.
+fn globset_matches(globset: &GlobSet, path: &Path) -> bool {
+    #[cfg(windows)]
+    {
+        let path = path.to_string_lossy();
+        if path.contains('\\') {
+            return globset.is_match(path.replace('\\', "/"));
+        }
+        globset.is_match(path.as_ref())
+    }
+    #[cfg(not(windows))]
+    {
+        globset.is_match(path)
+    }
+}
 
 /// FilterEngine encapsulates pattern-based file filtering logic.
 /// This handles the base patterns (A, B in the A,A',B,B' system).
@@ -47,7 +79,7 @@ impl FilterEngine {
 
     /// Check if a file is excluded by exclude patterns
     pub fn is_excluded(&self, path: &Path) -> bool {
-        self.exclude_globset.is_match(path)
+        globset_matches(&self.exclude_globset, path)
     }
 }
 
@@ -56,6 +88,8 @@ impl FilterEngine {
 /// This function takes a slice of `String` patterns, attempts to convert each
 /// pattern into a `Glob`, and adds it to a `GlobSetBuilder`. If any pattern is
 /// invalid, it is ignored. The function then builds and returns a `GlobSet`.
+///
+/// On Windows, both `/` and `\` are accepted as path separators in patterns.
 ///
 /// # Arguments
 ///
@@ -69,18 +103,23 @@ pub fn build_globset(patterns: &[String]) -> GlobSet {
 
     let mut expanded_patterns = Vec::new();
     for pattern in patterns {
+        // Normalize before brace expansion: on Windows `\` is a path separator,
+        // but brace expansion treats it as an escape character.
+        let normalized_separators = normalize_pattern_separators(pattern);
+        let pattern = normalized_separators.as_ref();
+
         if pattern.contains('{') {
             match explode(pattern) {
                 Ok(exp) => expanded_patterns.extend(exp),
                 Err(e) => warn!("⚠️ Invalid brace pattern '{}': {:?}", pattern, e),
             }
         } else {
-            expanded_patterns.push(pattern.clone());
+            expanded_patterns.push(pattern.to_string());
         }
     }
 
     for pattern in expanded_patterns {
-        // If the pattern does not contain a '/' or the platform's separator, prepend "**/"
+        // If the pattern does not contain a '/', prepend "**/"
         let normalized_pattern = if pattern.contains('/') {
             pattern.trim_start_matches("./").to_string()
         } else {
@@ -110,12 +149,13 @@ pub fn build_globset(patterns: &[String]) -> GlobSet {
 }
 
 /// Apply file filters based on glob patterns.
-/// 
+///
 /// Processes include/exclude patterns to determine if a file should be included.
 /// This is the core filtering logic that handles pattern matching precedence.
 ///
 /// Note: The `path` argument must be a relative path (i.e. relative to the base directory)
 /// for the patterns to match as expected. Absolute paths will not yield correct matching.
+/// On Windows, paths may use either `/` or `\` as separators.
 ///
 /// # Arguments
 ///
@@ -138,8 +178,8 @@ pub fn should_include_file(
     exclude_globset: &GlobSet,
 ) -> bool {
     // ~~~ Matching ~~~
-    let included = include_globset.is_match(path);
-    let excluded = exclude_globset.is_match(path);
+    let included = globset_matches(include_globset, path);
+    let excluded = globset_matches(exclude_globset, path);
 
     // ~~~ Decision ~~~
     let result = match (included, excluded) {
