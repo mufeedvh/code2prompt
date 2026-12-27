@@ -220,13 +220,17 @@ impl SelectionEngine {
                 continue;
             };
 
-            if self.is_selected(relative_path) {
-                if path.is_file() {
+            let file_type = entry.file_type()?;
+
+            // Use the directory entry's file type instead of path.is_file()/is_dir() so
+            // symlinks (and directory symlink cycles) are not followed. Descend into real
+            // directories before checking selection so include patterns match nested files.
+            if file_type.is_file() {
+                if self.is_selected(relative_path) {
                     selected.push(relative_path.to_path_buf());
-                } else if path.is_dir() {
-                    // Recursively check subdirectories
-                    self.collect_selected_files_recursive(root_path, &path, selected)?;
                 }
+            } else if file_type.is_dir() {
+                self.collect_selected_files_recursive(root_path, &path, selected)?;
             }
         }
         Ok(())
