@@ -227,4 +227,43 @@ mod filtering {
         let small = entries.iter().find(|e| e.name == "small.rs");
         assert!(small.is_none(), "small.rs should be filtered out");
     }
+
+    #[test]
+    fn zero_total_tokens_produces_zero_percent_instead_of_nan_or_inf() {
+        // Zero-token file exercises 0.0 / 0.0 (NaN) and non-zero files exercise n / 0.0 (inf),
+        // including the "(other files)" aggregate when max_lines hides an entry.
+        let zero_file = vec![mock_file("empty.rs", 0, false)];
+        let zero_analysis = CodebaseAnalysis::new(&zero_file, 0);
+        let zero_entries = zero_analysis.token_map(TokenMapOptions {
+            max_lines: 10,
+            min_percent: 0.0,
+        });
+        assert_eq!(zero_entries.len(), 1);
+        assert_eq!(zero_entries[0].percentage, 0.0);
+
+        let zero_ext = zero_analysis.by_extension();
+        assert_eq!(zero_ext.len(), 1);
+        assert_eq!(zero_ext[0].percentage, 0.0);
+
+        let nonzero_files = vec![
+            mock_file("a.rs", 100, false),
+            mock_file("b.py", 50, false),
+        ];
+        let mismatched_analysis = CodebaseAnalysis::new(&nonzero_files, 0);
+        let entries = mismatched_analysis.token_map(TokenMapOptions {
+            max_lines: 2,
+            min_percent: 0.0,
+        });
+        assert!(entries.iter().any(|e| e.name == "(other files)"));
+        for entry in &entries {
+            assert!(entry.percentage.is_finite(), "non-finite percentage for {}", entry.name);
+            assert_eq!(entry.percentage, 0.0);
+        }
+
+        let ext_stats = mismatched_analysis.by_extension();
+        for stat in &ext_stats {
+            assert!(stat.percentage.is_finite(), "non-finite percentage for {}", stat.extension);
+            assert_eq!(stat.percentage, 0.0);
+        }
+    }
 }

@@ -160,7 +160,7 @@ impl<'a> CodebaseAnalysis<'a> {
                 path: "(other files)".to_string(),
                 name: "(other files)".to_string(),
                 tokens: hidden_tokens,
-                percentage: (hidden_tokens as f64 / self.total_tokens as f64) * 100.0,
+                percentage: token_percentage(hidden_tokens, self.total_tokens),
                 depth: 0,
                 is_last_child: true,
                 has_children: false,
@@ -197,7 +197,7 @@ impl<'a> CodebaseAnalysis<'a> {
                 extension: ext,
                 file_count: count,
                 tokens,
-                percentage: (tokens as f64 / self.total_tokens as f64) * 100.0,
+                percentage: token_percentage(tokens, self.total_tokens),
             })
             .collect();
 
@@ -373,6 +373,14 @@ fn find_node_by_path<'a>(root: &'a TreeNode, path: &str) -> Option<&'a TreeNode>
     Some(current)
 }
 
+fn token_percentage(tokens: usize, total_tokens: usize) -> f64 {
+    if total_tokens == 0 {
+        0.0
+    } else {
+        (tokens as f64 / total_tokens as f64) * 100.0
+    }
+}
+
 /// Rebuild tree with only allowed nodes, creating flat list for display
 fn rebuild_filtered_tree(
     node: &TreeNode,
@@ -385,7 +393,7 @@ fn rebuild_filtered_tree(
 ) {
     // Check if this node should be included
     if !path.is_empty() && allowed_nodes.contains_key(&path) {
-        let percentage = (node.tokens as f64 / total_tokens as f64) * 100.0;
+        let percentage = token_percentage(node.tokens, total_tokens);
         let name = path
             .split('/')
             .rfind(|s| !s.is_empty())
