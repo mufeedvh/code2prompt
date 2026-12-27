@@ -44,8 +44,8 @@ fn open_repository(path: &Path) -> Result<(Repository, PathBuf)> {
         Some(workdir) => path
             .canonicalize()?
             .strip_prefix(workdir.canonicalize()?)
-            .map(Path::to_path_buf)
-            .unwrap_or_default(),
+            .context("Requested path is outside the repository worktree")?
+            .to_path_buf(),
         None => PathBuf::new(),
     };
 
@@ -57,12 +57,8 @@ fn diff_options(subpath: &Path) -> DiffOptions {
     let mut options = DiffOptions::new();
     options.ignore_whitespace(true);
     if !subpath.as_os_str().is_empty() {
-        // Git separates paths with `/` on every platform. Matching is literal, so
-        // that a directory such as `[id]` is not read as a glob.
-        let pathspec: Vec<_> = subpath.iter().map(|part| part.to_string_lossy()).collect();
-        options
-            .disable_pathspec_match(true)
-            .pathspec(pathspec.join("/"));
+        // Treat directory names such as `[id]` literally.
+        options.disable_pathspec_match(true).pathspec(subpath);
     }
     options
 }
@@ -75,7 +71,7 @@ fn diff_options(subpath: &Path) -> DiffOptions {
 ///
 /// # Arguments
 ///
-/// * `repo_path` - Path to git repository
+/// * `repo_path` - Repository root or subdirectory to which both staged and unstaged checks are limited.
 ///
 /// # Returns
 ///
@@ -141,7 +137,7 @@ pub fn get_git_diff(repo_path: &Path) -> Result<String> {
 ///
 /// # Arguments
 ///
-/// * `repo_path` - A reference to the path of the git repository
+/// * `repo_path` - Repository root or subdirectory to include in the diff.
 /// * `branch1` - The name of the first branch
 /// * `branch2` - The name of the second branch
 ///
@@ -196,7 +192,7 @@ pub fn get_git_diff_between_branches(
 ///
 /// # Arguments
 ///
-/// * `repo_path` - A reference to the path of the git repository
+/// * `repo_path` - Repository root or subdirectory. Changed paths are relative to this directory.
 /// * `branch1` - The name of the first branch
 /// * `branch2` - The name of the second branch
 ///
@@ -254,7 +250,7 @@ pub fn get_git_diff_file_paths(
 ///
 /// # Arguments
 ///
-/// * `repo_path` - A reference to the path of the git repository
+/// * `repo_path` - Repository root or subdirectory. The log covers the entire repository.
 /// * `branch1` - The name of the first branch (e.g., "master")
 /// * `branch2` - The name of the second branch (e.g., "migrate-manifest-v3")
 ///

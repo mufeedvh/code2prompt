@@ -497,6 +497,37 @@ mod subdirectory {
     }
 
     #[test]
+    fn rejects_paths_outside_the_configured_worktree() {
+        let (temp_dir, repo) = repo_with_feature_branch();
+        repo.config()
+            .unwrap()
+            .set_str("core.worktree", "../app")
+            .unwrap();
+
+        let err = get_git_diff_between_branches(temp_dir.path(), "master", "feature").unwrap_err();
+        assert!(err.to_string().contains("outside the repository worktree"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn staged_diff_preserves_non_utf8_directory_names() {
+        use std::ffi::OsStr;
+        use std::os::unix::ffi::OsStrExt;
+
+        let (temp_dir, repo) = repo_with_feature_branch();
+        let directory = Path::new(OsStr::from_bytes(b"app/\xff"));
+        let file = directory.join("page.txt");
+        fs::create_dir(temp_dir.path().join(directory)).unwrap();
+        fs::write(temp_dir.path().join(&file), "new page").unwrap();
+        let mut index = repo.index().unwrap();
+        index.add_path(&file).unwrap();
+        index.write().unwrap();
+
+        let diff = get_git_diff(&temp_dir.path().join(directory)).unwrap();
+        assert!(diff.contains("+new page"));
+    }
+
+    #[test]
     fn staged_diff_is_limited_to_the_subdirectory() {
         let (temp_dir, repo) = repo_with_feature_branch();
         let mut index = repo.index().unwrap();
