@@ -203,7 +203,7 @@ fn emit_cli_results(
     // ~~~ Stdout Output ~~~
     let to_stdout = is_stdout_explicit || (!args.clipboard && !has_file_target && matches!(default_output, OutputDestination::Stdout));
     if to_stdout {
-        print!("{}", &rendered.prompt);
+        print!("{}", rendered.prompt);
         std::io::stdout()
             .flush()
             .context("Failed to flush stdout")?;

@@ -1,0 +1,42 @@
+---
+title: Install the Code2Prompt skill
+description: Help your coding agent find relevant code and read it alongside its tests with fewer tool calls.
+---
+
+import { Card } from "@astrojs/starlight/components";
+
+<Card title="Guide Overview">
+  The [Code2Prompt skill](https://www.skills.sh/mufeedvh/code2prompt/code2prompt)
+  teaches your coding agent how to find the code it needs and read related files
+  together. This can reduce tool calls and leave more room in the context window
+  for the code that matters.
+</Card>
+
+## Why use the skill?
+
+You can ask about a feature without knowing which files to share or which
+Code2Prompt flags to use.
+
+- **Exploring an unfamiliar project?** The agent can start with a compact map
+  of the project, then use it to locate the relevant files.
+- **Already know where to look?** The agent can skip the map and read the
+  implementation and its tests in a single call.
+
+## Install
+
+Make sure the [Code2Prompt CLI](/docs/how_to/install/) is available to your
+agent. Then run this command from your project root:
+
+```sh
+npx skills add mufeedvh/code2prompt --skill code2prompt
+```
+
+A standard CLI build can show the directory tree. For a map that also lists
+functions, classes, and line numbers, use a [CLI build with sem support](/docs/tutorials/compression_and_entity_maps/#prerequisites).
+
+## Try it
+
+Replace `[feature]` with a feature in your project and ask your agent:
+
+> Use the code2prompt skill to explain how [feature] works. Show me where
+> it's implemented, which tests cover it, and where I'd start making a change.

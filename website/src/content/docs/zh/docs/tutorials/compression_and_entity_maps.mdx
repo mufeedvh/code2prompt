@@ -1,0 +1,204 @@
+---
+title: "学习使用 Code2Prompt 的代码压缩和实体映射"
+description: "了解何时用代码压缩缩短提示词，以及何时用实体映射为提示词添加定义索引。"
+---
+
+import { Card, FileTree, LinkCard } from "@astrojs/starlight/components";
+
+<Card title="教程概述">
+  **代码压缩**保留函数头，省略函数体，从而缩短提示词。**实体映射**按文件列出函数、类和方法，并标明行号。你将在同一个小项目上试用这两个选项并比较结果。
+</Card>
+
+---
+
+## 准备工作
+
+请确认你使用的 `code2prompt` 在编译时**启用了 sem 支持**。Code2Prompt 使用 [sem-core](https://github.com/Ataraxy-Labs/sem) 在本地识别代码结构，无需单独安装 sem。
+
+<LinkCard title="安装指南" href="/zh/docs/how_to/install/" />
+
+如果需要编译支持 sem 的命令行工具，请安装 Git 和带有 Cargo 的 Rust，然后运行以下命令。编译时启用 `entity-map` 特性即可同时使用 `--compress` 和 `--entity-map` **两个选项**。
+
+```bash
+cargo install --git https://github.com/mufeedvh/code2prompt \
+  --locked --features entity-map code2prompt
+```
+
+本教程使用 Bash 创建示例文件。你无需安装 Python，也无需使用 AI 助手。
+
+---
+
+## 设置环境
+
+我们来创建一个小项目。两个文件中共有三个函数，一个文件负责预处理文本，另一个负责统计词数。
+
+### 生成测试目录结构
+
+在空目录中运行以下脚本。
+
+```bash
+mkdir sem_demo
+
+cat > sem_demo/text.py <<'PY'
+def split_words(text: str) -> list[str]:
+    cleaned = text.strip()
+    lowered = cleaned.lower()
+    return lowered.split()
+PY
+
+cat > sem_demo/stats.py <<'PY'
+from text import split_words
+
+def count_words(text: str) -> int:
+    words = split_words(text)
+    return len(words)
+
+def count_unique_words(text: str) -> int:
+    words = split_words(text)
+    unique = set(words)
+    return len(unique)
+PY
+```
+
+现在你应该能看到以下目录结构。
+
+<FileTree>
+- sem_demo
+  - stats.py
+  - text.py
+</FileTree>
+
+后续命令都在包含 `sem_demo` 的目录中运行。
+
+---
+
+## `code2prompt` 的基本用法
+
+默认情况下，Code2Prompt 生成的提示词包含目录树和所选文件的内容。目录树会告诉你**有哪些文件**。要了解每个文件定义了哪些函数，通常还得阅读文件内容。
+
+## 使用代码压缩和实体映射
+
+先看看 `stats.py` 中一个函数的第一行。
+
+```python
+def count_words(text: str) -> int:
+```
+
+这是函数的**签名**，显示了函数名、输入参数和返回值类型。下面缩进的几行组成了**函数体**，展示函数的具体实现。
+
+- `--compress` 保留签名，用 `…` 标记省略的代码。磁盘上的文件保持不变。
+- `--entity-map` 在各文件路径下列出识别到的每个定义，称为**实体**。默认的 Markdown 模板将这份列表放在源代码之前。
+
+### 示例一：默认行为
+
+先生成完整的提示词，方便稍后对比。
+
+```bash
+code2prompt sem_demo
+```
+
+#### 结果
+
+两个文件的内容都完整显示出来了。请在 `stats.py` 中找到 `count_unique_words`。
+
+```python
+def count_unique_words(text: str) -> int:
+    words = split_words(text)
+    unique = set(words)
+    return len(unique)
+```
+
+你可以清楚地看到这个函数如何去除重复项。如果你只想知道哪些函数接受文本输入，就可以跳过这些实现细节。
+
+---
+
+### 示例二：只保留签名
+
+```bash
+code2prompt sem_demo --compress
+```
+
+#### 结果
+
+对照上一次的输出，看看 `stats.py` 中的同一段代码。
+
+```text
+…
+def count_words(text: str) -> int:
+    …
+def count_unique_words(text: str) -> int:
+    …
+```
+
+现在一眼就能看出，两个函数都接收字符串并返回整数。这个视图隐藏了调用 `set` 等细节，适合用来了解陌生的 API。对于没有可用声明的文件，工具仍可能显示完整内容。
+
+如果命令行工具无法识别 `--compress` 或提示缺少某项特性，请检查[准备工作](#准备工作)。仅凭 `--help` 中列出了该选项，无法确定当前版本是否支持 sem。
+
+---
+
+### 示例三：用实体映射定位函数
+
+`split_words` 在哪里定义？试着直接找出它的位置，无需逐行浏览源代码。
+
+```bash
+code2prompt sem_demo --entity-map
+```
+
+#### 结果
+
+目录树和源代码之间新增了 **Code Map** 部分。
+
+```text
+Code Map:
+
+`stats.py`:
+  - function count_words `def count_words(text: str) -> int:` (lines 3-5)
+  - function count_unique_words `def count_unique_words(text: str) -> int:` (lines 7-10)
+
+`text.py`:
+  - function split_words `def split_words(text: str) -> list[str]:` (lines 1-4)
+```
+
+两个视图都显示了 `split_words` 的签名。实体映射还告诉你，该函数位于 `text.py` 的第 1 至 4 行。
+
+比较三条命令生成的提示词所需的预估 token 数。
+
+| 选项 | 提示词内容 | 预估 token 数 |
+| --- | --- | ---: |
+| 默认 | 完整源代码 | 113 |
+| `--compress` | 省略函数体，只保留签名 | 70 |
+| `--entity-map` | 索引及其后的完整源代码 | 200 |
+
+在这个示例中，压缩节省了 43 个 token。实体映射增加了 87 个 token，因为默认模板同时包含索引和完整源代码。
+
+---
+
+## 如何选择这两个选项？
+
+两个选项都能显示函数签名。选择哪个取决于你想用这些签名做什么。
+
+### 用 `--compress` 跨文件比较代码
+
+一个长函数占用的提示词空间可能比同一文件中所有函数签名加起来还多。探索大型项目时，压缩可以让你在同样大小的上下文窗口里了解项目的更多部分。
+
+你可以用这个视图了解模块提供哪些操作、比较不同模块中相似函数的命名，或寻找可复用的代码。签名告诉你函数接受哪些输入。要确认函数如何处理这些输入，还需查看函数体。
+
+### 用 `--entity-map` 浏览源代码
+
+目录树列出项目中的文件。实体映射进一步列出每个文件中定义的函数、类和方法，并标注它们所在的行号范围。
+
+当多个文件定义了同名方法，或你要审查跨模块的改动时，这份索引尤其有用。你可以让助手标明它提到的每个定义的位置，再到编辑器中跳转至相应行核实答案。
+
+默认模板会在索引下方保留完整源代码。这些额外的上下文方便你查看实现细节，也会让提示词变长。
+
+---
+
+## 总结
+
+| 你想了解什么？ | 选择哪种视图？ |
+| --- | --- |
+| 项目提供哪些功能？ | 用 `--compress` 快速浏览签名 |
+| 函数或类在哪里定义？ | 用 `--entity-map` 查看文件路径和行号范围 |
+| 函数如何工作？ | 查看完整源代码，需要时借助实体映射定位 |
+
+在自己项目的某个目录中试用这两个选项。选一个你想解答的问题，看看需要阅读多少代码才能找到答案。

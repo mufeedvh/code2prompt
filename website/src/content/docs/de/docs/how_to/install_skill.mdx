@@ -1,0 +1,33 @@
+---
+title: "Den Code2Prompt-Skill installieren"
+description: "Helfen Sie Ihrem Programmieragenten, relevanten Code zusammen mit den zugehörigen Tests mit weniger Werkzeugaufrufen zu lesen."
+---
+
+import { Card } from "@astrojs/starlight/components";
+
+<Card title="Überblick">
+  Mit dem [Code2Prompt-Skill](https://www.skills.sh/mufeedvh/code2prompt/code2prompt) lernt Ihr Programmieragent, relevanten Code zu finden und zusammengehörige Dateien gemeinsam zu lesen. So kann er Werkzeugaufrufe einsparen und im Kontextfenster mehr Platz für wichtigen Code lassen.
+</Card>
+
+## Warum diesen Skill verwenden?
+
+Sie können nach einer Funktion des Projekts fragen, ohne vorher Dateien auszuwählen oder die passenden Code2Prompt-Optionen zu kennen.
+
+- **Erkunden Sie ein unbekanntes Projekt?** Der Agent kann sich zunächst anhand einer kompakten Projektübersicht orientieren und die relevanten Dateien finden.
+- **Wissen Sie schon, wo Sie suchen müssen?** Der Agent kann die Übersicht überspringen und die Implementierung samt Tests in einem Aufruf lesen.
+
+## Installation
+
+Stellen Sie sicher, dass Ihr Agent die [Code2Prompt-CLI](/de/docs/how_to/install/) aufrufen kann. Führen Sie dann diesen Befehl im Stammverzeichnis Ihres Projekts aus.
+
+```sh
+npx skills add mufeedvh/code2prompt --skill code2prompt
+```
+
+Die Standardversion zeigt den Verzeichnisbaum. Für eine Karte mit Funktionen, Klassen und Zeilennummern benötigen Sie [eine CLI mit sem-Unterstützung](/de/docs/tutorials/compression_and_entity_maps/#voraussetzungen).
+
+## Ausprobieren
+
+Ersetzen Sie `[Funktion]` durch eine Funktion Ihres Projekts und fragen Sie Ihren Agenten.
+
+> Erkläre mir mit dem Skill code2prompt, wie [Funktion] funktioniert. Zeige mir, wo sie implementiert ist, welche Tests sie abdecken und wo ich mit einer Änderung anfangen sollte.

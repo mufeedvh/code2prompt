@@ -1,0 +1,33 @@
+---
+title: "安装 Code2Prompt 技能"
+description: "让编程智能体用更少的工具调用找到相关代码并一同读取测试。"
+---
+
+import { Card } from "@astrojs/starlight/components";
+
+<Card title="指南概述">
+  [Code2Prompt 技能](https://www.skills.sh/mufeedvh/code2prompt/code2prompt)指导编程智能体找到所需的代码，并一次读取相关文件。这样可以减少工具调用，为重要代码留出更多上下文空间。
+</Card>
+
+## 为什么使用这项技能？
+
+即使不知道该分享哪些文件或使用哪些 Code2Prompt 选项，你也可以直接询问项目中的某项功能。
+
+- **初次接触一个项目？** 智能体可以先生成一份精简的项目结构图，再据此找到相关文件。
+- **已经知道要查看哪些文件？** 智能体可以跳过这一步，一次调用就能读取实现代码及其测试。
+
+## 安装
+
+确认智能体可以使用 [Code2Prompt 命令行工具](/zh/docs/how_to/install/)，然后在项目根目录运行以下命令。
+
+```sh
+npx skills add mufeedvh/code2prompt --skill code2prompt
+```
+
+标准版命令行工具可以显示目录树。如果还想查看函数、类和行号，请使用[编译时启用了 sem 支持的版本](/zh/docs/tutorials/compression_and_entity_maps/#准备工作)。
+
+## 试一试
+
+将 `[功能]` 替换为项目中的一项功能，然后向智能体提问。
+
+> 请使用 code2prompt 技能解释[功能]的工作原理。告诉我实现代码在哪里、哪些测试覆盖了它，以及如果要修改它应该从哪里入手。

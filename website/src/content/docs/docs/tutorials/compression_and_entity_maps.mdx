@@ -1,0 +1,239 @@
+---
+title: Learn Compression and Entity Maps with Code2Prompt
+description: Learn when to shorten a prompt with compression and when to add an index of definitions with an entity map.
+---
+
+import { Card, FileTree, LinkCard } from "@astrojs/starlight/components";
+
+<Card title="Tutorial Overview">
+  **Compression** shortens prompts by keeping function headers and omitting their bodies.
+  An **entity map** lists functions, classes, and methods by file and line number.
+  You'll try both options on a small project and compare the results.
+</Card>
+
+---
+
+## Prerequisites
+
+Make sure your `code2prompt` CLI was built with **sem support**.
+Code2Prompt uses [sem-core](https://github.com/Ataraxy-Labs/sem) to recognize
+the structure of your code locally. You don't need a separate sem installation.
+
+<LinkCard title="Installation Guide" href="/docs/how_to/install/" />
+
+If you need to build the CLI with sem support, install Git and Rust with Cargo,
+then run this command. The `entity-map` build feature enables **both**
+`--compress` and `--entity-map`.
+
+```bash
+cargo install --git https://github.com/mufeedvh/code2prompt \
+  --locked --features entity-map code2prompt
+```
+
+You'll use Bash to create the sample files. You won't need Python
+or an AI assistant to follow along.
+
+---
+
+## Setting Up the Environment
+
+Let's create a small project with three functions spread across two files.
+One file prepares text for analysis. The other counts words.
+
+### Generate Test Structure
+
+Run the following script in an empty directory:
+
+```bash
+mkdir sem_demo
+
+cat > sem_demo/text.py <<'PY'
+def split_words(text: str) -> list[str]:
+    cleaned = text.strip()
+    lowered = cleaned.lower()
+    return lowered.split()
+PY
+
+cat > sem_demo/stats.py <<'PY'
+from text import split_words
+
+def count_words(text: str) -> int:
+    words = split_words(text)
+    return len(words)
+
+def count_unique_words(text: str) -> int:
+    words = split_words(text)
+    unique = set(words)
+    return len(unique)
+PY
+```
+
+You should now have this directory structure:
+
+<FileTree>
+- sem_demo
+  - stats.py
+  - text.py
+</FileTree>
+
+Stay in the directory containing `sem_demo` for all the commands below.
+
+---
+
+## General Usage of `code2prompt`
+
+By default, Code2Prompt generates a prompt with a directory tree and the contents
+of the selected files. The tree shows you **which files exist**. To discover
+which functions each file defines, you would normally read its contents.
+
+## Using Compression and Entity Maps
+
+Look at the first line of a function in `stats.py`:
+
+```python
+def count_words(text: str) -> int:
+```
+
+This is the function's **signature**. It tells you the name, the input it
+accepts, and the type of result it returns. The indented lines below it form
+the **body**, which tells you how the function works.
+
+- `--compress` keeps signatures and marks omitted code with `…`. Your files on disk stay unchanged.
+- `--entity-map` lists each recognized definition, called an **entity**, under its file path. The default Markdown template adds this list above the source code.
+
+### Case 1: Default Behavior
+
+Start with the full prompt so you have something to compare against.
+
+```bash
+code2prompt sem_demo
+```
+
+#### Result
+
+Both files appear in full. Find `count_unique_words` in `stats.py`:
+
+```python
+def count_unique_words(text: str) -> int:
+    words = split_words(text)
+    unique = set(words)
+    return len(unique)
+```
+
+You can see exactly how the function removes duplicates. If your question is
+simply “Which functions accept text?”, you can skip those implementation details.
+
+---
+
+### Case 2: Keep Only the Signatures
+
+```bash
+code2prompt sem_demo --compress
+```
+
+#### Result
+
+Compare the same section of `stats.py` with the previous output:
+
+```text
+…
+def count_words(text: str) -> int:
+    …
+def count_unique_words(text: str) -> int:
+    …
+```
+
+You can now compare the two functions at a glance. Both take a string and
+return an integer. The call to `set` is hidden, so this view is useful for
+exploring an unfamiliar API. Files without usable declarations can still
+appear in full.
+
+If the CLI rejects `--compress` or reports a missing feature, check the
+[prerequisites](#prerequisites). Seeing the flag in `--help` alone doesn't
+confirm that your build includes sem support.
+
+---
+
+### Case 3: Find Functions with an Entity Map
+
+Where is `split_words` defined? Try finding it without scrolling through
+the source.
+
+```bash
+code2prompt sem_demo --entity-map
+```
+
+#### Result
+
+A new **Code Map** section appears between the directory tree and the source:
+
+```text
+Code Map:
+
+`stats.py`:
+  - function count_words `def count_words(text: str) -> int:` (lines 3-5)
+  - function count_unique_words `def count_unique_words(text: str) -> int:` (lines 7-10)
+
+`text.py`:
+  - function split_words `def split_words(text: str) -> list[str]:` (lines 1-4)
+```
+
+Both views show the signature of `split_words`. The map also tells you
+that the function spans lines 1–4 of `text.py`.
+
+Compare the estimated token counts for the three commands:
+
+| Option | What the prompt includes | Estimated tokens |
+| --- | --- | ---: |
+| Default | Full source | 113 |
+| `--compress` | Signatures with function bodies omitted | 70 |
+| `--entity-map` | Index followed by full source | 200 |
+
+Compression saves 43 tokens here. The map adds 87 because the default
+template includes both the index and the full source.
+
+---
+
+## When Would You Use Each Option?
+
+Both options show function signatures. The difference is what you want to
+do with them.
+
+### Compare code across files with `--compress`
+
+A single long function can take up more space in a prompt than all the
+function signatures in its file. If you're exploring a large project,
+compression lets you fit more of the project into the same context window.
+
+Use this view to see which operations a module offers, compare how different
+modules name similar functions, or find existing code you might reuse.
+A signature can tell you what inputs a function accepts. You'll need the
+body to check how it handles those inputs.
+
+### Navigate the source with `--entity-map`
+
+A directory tree tells you which files exist. An entity map takes you one
+level deeper by listing the functions, classes, and methods defined in each
+file, along with their line ranges.
+
+This is useful when several files define methods with the same name or
+when you're reviewing a change that spans multiple modules. You can ask
+your assistant to cite each definition it discusses, then jump to those
+lines in your editor to verify the answer.
+
+The default template keeps the full source below the index. That extra
+context helps when you need to examine the implementation, but it also
+makes the prompt larger.
+
+---
+
+## Summary
+
+| What do you want to know? | Which view should you use? |
+| --- | --- |
+| What does this project offer? | `--compress` for a compact overview of signatures |
+| Where is each function or class defined? | `--entity-map` for file paths and line ranges |
+| How does a function work? | Full source, with the map if you need help navigating |
+
+Try both options on a directory from your own project. Pick a question
+you want to answer and see how much of the code you need to answer it.

@@ -19,3 +19,15 @@
 {{git_diff}}
 </git-diff>
 {{/if}}
+
+{{#if git_diff_branch}}
+<git-diff-branch>
+{{git_diff_branch}}
+</git-diff-branch>
+{{/if}}
+
+{{#if git_log_branch}}
+<git-log-branch>
+{{git_log_branch}}
+</git-log-branch>
+{{/if}}

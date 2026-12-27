@@ -364,9 +364,9 @@ fn find_node_by_path<'a>(root: &'a TreeNode, path: &str) -> Option<&'a TreeNode>
     let mut current = root;
 
     for component in components {
-        match current.children.get(component) {
-            Some(child) => current = child,
-            None => return None,
+        {
+            let child = current.children.get(component)?;
+            current = child
         }
     }
 
