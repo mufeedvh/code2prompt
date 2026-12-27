@@ -162,3 +162,30 @@ mod git_templates {
         assert!(rendered.contains("````\n ```\n+code\n````"));
     }
 }
+
+mod write_to_file {
+    use code2prompt_core::template::write_to_file;
+
+    #[test]
+    fn creates_missing_parent_directories() {
+        let temp_dir = tempfile::TempDir::new().unwrap();
+        let output = temp_dir.path().join("nested").join("output").join("report.md");
+        let output_str = output.to_str().unwrap();
+
+        write_to_file(output_str, "# Report").unwrap();
+
+        assert_eq!(std::fs::read_to_string(&output).unwrap(), "# Report");
+    }
+
+    #[test]
+    fn overwrites_existing_file_in_existing_directory() {
+        let temp_dir = tempfile::TempDir::new().unwrap();
+        let output = temp_dir.path().join("report.md");
+        let output_str = output.to_str().unwrap();
+
+        write_to_file(output_str, "first").unwrap();
+        write_to_file(output_str, "second").unwrap();
+
+        assert_eq!(std::fs::read_to_string(&output).unwrap(), "second");
+    }
+}
