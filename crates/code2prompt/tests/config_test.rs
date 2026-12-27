@@ -132,6 +132,15 @@ fn test_toml_config_export() {
     let parsed = code2prompt_core::configuration::TomlConfig::from_toml_str(&unlimited_toml)
         .expect("Should parse exported TOML");
     assert_eq!(parsed.to_code2prompt_config().max_file_size, None);
+
+    let zero_cap = Code2PromptConfig::builder()
+        .path("./test")
+        .max_file_size(Some(0))
+        .build()
+        .unwrap();
+    let err = export_config_to_toml(&zero_cap)
+        .expect_err("Should reject max_file_size = Some(0) that TOML cannot represent");
+    assert!(err.to_string().contains("Some(0)"));
 }
 
 /// Test local config file loading
@@ -413,4 +422,38 @@ fn test_cli_max_file_size_overrides_config_and_zero_disables() {
         .success()
         .stdout(contains("aaaa"))
         .stdout(contains("bbbbb"));
+}
+
+#[test]
+fn test_cli_warns_on_stderr_when_oversized_files_skipped_unless_quiet() {
+    let temp_dir = TempDir::new().expect("Should create temp dir");
+    fs::write(temp_dir.path().join("tiny.txt"), "aaaa").expect("Should write tiny file");
+    fs::write(temp_dir.path().join("big1.txt"), "12345").expect("Should write big1");
+    fs::write(temp_dir.path().join("big2.txt"), "123456").expect("Should write big2");
+
+    assert_cmd::cargo::cargo_bin_cmd!("code2prompt")
+        .current_dir(temp_dir.path())
+        .arg(".")
+        .arg("--max-file-size")
+        .arg("4")
+        .assert()
+        .success()
+        .stdout(contains("aaaa"))
+        .stdout(contains("12345").not())
+        .stdout(contains("Skipped").not())
+        .stderr(contains(
+            "Skipped 2 files exceeding the 4 bytes size limit. Use --max-file-size to override.",
+        ));
+
+    assert_cmd::cargo::cargo_bin_cmd!("code2prompt")
+        .current_dir(temp_dir.path())
+        .arg(".")
+        .arg("--max-file-size")
+        .arg("4")
+        .arg("--quiet")
+        .assert()
+        .success()
+        .stdout(contains("aaaa"))
+        .stdout(contains("12345").not())
+        .stderr(contains("Skipped").not());
 }

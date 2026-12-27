@@ -220,6 +220,8 @@ impl From<&FileProcessorsConfig> for PyFileProcessorsConfig {
     }
 }
 
+const _: () = assert!(code2prompt_core::configuration::DEFAULT_MAX_FILE_SIZE == 10_485_760);
+
 #[pyclass(name = "Code2PromptConfig", get_all, set_all, from_py_object)]
 #[derive(Clone)]
 struct PyCode2PromptConfig {
@@ -247,6 +249,7 @@ struct PyCode2PromptConfig {
     token_map_enabled: bool,
     deselected: bool,
     processors: PyFileProcessorsConfig,
+    max_file_size: Option<u64>,
 }
 
 #[pymethods]
@@ -278,6 +281,7 @@ impl PyCode2PromptConfig {
         token_map_enabled=false,
         deselected=false,
         processors=None,
+        max_file_size=10485760,
     ))]
     #[allow(clippy::too_many_arguments)]
     fn new(
@@ -305,6 +309,7 @@ impl PyCode2PromptConfig {
         token_map_enabled: bool,
         deselected: bool,
         processors: Option<PyFileProcessorsConfig>,
+        max_file_size: Option<u64>,
     ) -> Self {
         Self {
             path,
@@ -332,6 +337,7 @@ impl PyCode2PromptConfig {
             deselected,
             processors: processors
                 .unwrap_or_else(|| PyFileProcessorsConfig::from(&FileProcessorsConfig::default())),
+            max_file_size,
         }
     }
 }
@@ -366,7 +372,7 @@ impl From<&PyCode2PromptConfig> for Code2PromptConfig {
             token_map_enabled: value.token_map_enabled,
             deselected: value.deselected,
             processors: FileProcessorsConfig::from(&value.processors),
-            max_file_size: Some(code2prompt_core::configuration::DEFAULT_MAX_FILE_SIZE),
+            max_file_size: value.max_file_size,
         }
     }
 }
@@ -398,6 +404,7 @@ impl From<&Code2PromptConfig> for PyCode2PromptConfig {
             token_map_enabled: value.token_map_enabled,
             deselected: value.deselected,
             processors: PyFileProcessorsConfig::from(&value.processors),
+            max_file_size: value.max_file_size,
         }
     }
 }

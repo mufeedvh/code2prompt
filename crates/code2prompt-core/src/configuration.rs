@@ -343,8 +343,19 @@ pub fn resolve_max_file_size(configured: Option<u64>) -> Option<u64> {
     }
 }
 
-/// Export a Code2PromptConfig to TOML format
+/// Export a Code2PromptConfig to TOML format.
+///
+/// # Errors
+///
+/// Returns an error if `config.max_file_size` is `Some(0)` (since TOML uses
+/// `max_file_size = 0` to mean unlimited) or if TOML serialization fails.
 pub fn export_config_to_toml(config: &Code2PromptConfig) -> Result<String, toml::ser::Error> {
+    if config.max_file_size == Some(0) {
+        return Err(serde::ser::Error::custom(
+            "cannot export max_file_size = Some(0) to TOML because max_file_size = 0 disables the limit",
+        ));
+    }
+
     let toml_config = TomlConfig {
         default_output: OutputDestination::Stdout, // Default for new behavior
         path: Some(config.path.to_string_lossy().to_string()),

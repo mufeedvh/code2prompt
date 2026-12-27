@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use termtree::Tree;
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
@@ -61,6 +62,13 @@ struct FileToProcess {
     metadata: std::fs::Metadata,
 }
 
+/// Summary statistics collected during directory traversal.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct TraversalStats {
+    /// Number of candidate files skipped because they exceeded `max_file_size`.
+    pub skipped_oversized_files: usize,
+}
+
 /// Traverses the directory and returns the string representation of the tree and the vector of file entries.
 ///
 /// This function uses the provided configuration to determine which files to include, how to format them,
@@ -79,16 +87,26 @@ pub fn traverse_directory(
     config: &Code2PromptConfig,
     selection_engine: Option<&mut crate::selection::SelectionEngine>,
 ) -> Result<(String, Vec<FileEntry>)> {
+    let (tree, files, _) = traverse_directory_with_stats(config, selection_engine)?;
+    Ok((tree, files))
+}
+
+/// Traverses the directory like [`traverse_directory`] and also returns [`TraversalStats`].
+pub fn traverse_directory_with_stats(
+    config: &Code2PromptConfig,
+    selection_engine: Option<&mut crate::selection::SelectionEngine>,
+) -> Result<(String, Vec<FileEntry>, TraversalStats)> {
     config.validate_features()?;
 
     // Phase 1: Discovery - Build tree and collect files to process
     let (tree, files_to_process) = discover_files(config, selection_engine)?;
 
     // Phase 2: Processing - Process files in parallel
-    let mut files = process_files_parallel(files_to_process, config)?;
+    let (mut files, stats) = process_files_parallel(files_to_process, config)?;
 
     // Phase 3: Assembly - Sort and return results
-    assemble_results(tree, &mut files, config)
+    let (tree_str, files) = assemble_results(tree, &mut files, config)?;
+    Ok((tree_str, files, stats))
 }
 
 /// Phase 1: Discovery - Walk directories, build tree, and collect files that need processing
@@ -191,15 +209,21 @@ fn discover_files(
 fn process_files_parallel(
     files_to_process: Vec<FileToProcess>,
     config: &Code2PromptConfig,
-) -> Result<Vec<FileEntry>> {
+) -> Result<(Vec<FileEntry>, TraversalStats)> {
+    let skipped_oversized = AtomicUsize::new(0);
+
     // Process files in parallel with rayon
     let files: Vec<Option<FileEntry>> = files_to_process
         .par_iter()
-        .map(|file_info| process_single_file(file_info, config))
+        .map(|file_info| process_single_file(file_info, config, &skipped_oversized))
         .collect();
 
+    let stats = TraversalStats {
+        skipped_oversized_files: skipped_oversized.load(Ordering::Relaxed),
+    };
+
     // Filter out None values (files that failed to process or were empty)
-    Ok(files.into_iter().flatten().collect())
+    Ok((files.into_iter().flatten().collect(), stats))
 }
 
 enum ReadFileOutcome {
@@ -269,7 +293,11 @@ fn read_file_with_binary_check(
 }
 
 /// Process a single file and return its FileEntry representation
-fn process_single_file(file_info: &FileToProcess, config: &Code2PromptConfig) -> Option<FileEntry> {
+fn process_single_file(
+    file_info: &FileToProcess,
+    config: &Code2PromptConfig,
+    skipped_oversized: &AtomicUsize,
+) -> Option<FileEntry> {
     let path = &file_info.absolute_path;
     let relative_path = &file_info.relative_path;
     let metadata = &file_info.metadata;
@@ -281,6 +309,7 @@ fn process_single_file(file_info: &FileToProcess, config: &Code2PromptConfig) ->
             return None;
         }
         Ok(ReadFileOutcome::TooLarge(limit)) => {
+            skipped_oversized.fetch_add(1, Ordering::Relaxed);
             log::warn!(
                 "Skipped file exceeding max_file_size ({} bytes): {}",
                 limit,
