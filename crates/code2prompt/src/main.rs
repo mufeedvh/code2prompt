@@ -4,6 +4,7 @@ mod args;
 mod clipboard;
 mod config;
 mod config_loader;
+mod graph;
 mod token_map;
 mod tui;
 mod widgets;
@@ -30,6 +31,9 @@ async fn main() -> Result<()> {
     info!("Args: {:?}", std::env::args().collect::<Vec<_>>());
 
     let args: Cli = Cli::parse();
+    if let Some(args::Command::Graph(graph)) = args.command {
+        return graph::run(graph);
+    }
 
     // ~~~ Clipboard Daemon ~~~
     #[cfg(target_os = "linux")]

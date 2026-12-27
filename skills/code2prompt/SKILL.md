@@ -46,6 +46,19 @@ code2prompt . --include 'src/**' --include 'tests/**' \
   feature, even if help lists the flag. Check a known function or fall back to
   the tree and read the files directly.
 
+## Trace callers and imports
+
+If `code2prompt graph --help` is available and the build includes `entity-map`,
+start with a bounded query. Substitute a known function or relative file path.
+
+```sh
+code2prompt graph calls . --entry count_tokens --reverse --limit 50 --format json --quiet
+code2prompt graph imports . --entry src/main.rs --depth 1 --format json --quiet
+```
+
+Check `stats.truncated` before drawing conclusions. An empty caller list can reflect
+incomplete static resolution. Confirm important edges in the source.
+
 ## Read related files together
 
 ```sh

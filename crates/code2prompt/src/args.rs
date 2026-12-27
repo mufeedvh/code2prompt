@@ -19,11 +19,13 @@ use std::path::PathBuf;
     version = env!("CARGO_PKG_VERSION"),
     author = env!("CARGO_PKG_AUTHORS")
 )]
-#[command(arg_required_else_help = true)]
+#[command(arg_required_else_help = true, args_conflicts_with_subcommands = true)]
 pub struct Cli {
-    /// Path to the codebase directory (defaults to the configured `path`, then ".")
-    #[arg(value_name = "PATH_TO_ANALYZE")]
-    pub path: Option<PathBuf>,
+    #[command(subcommand)]
+    pub command: Option<Command>,
+
+    #[command(flatten)]
+    pub selection: SelectionArgs,
 
     /// Optional output file (use "-" for stdout)
     #[arg(short = 'O', long = "output-file", value_name = "FILE")]
@@ -32,14 +34,6 @@ pub struct Cli {
     /// Launch the Terminal User Interface
     #[clap(long)]
     pub tui: bool,
-
-    /// Patterns to include
-    #[clap(short = 'i', long = "include")]
-    pub include: Vec<String>,
-
-    /// Patterns to exclude
-    #[clap(short = 'e', long = "exclude")]
-    pub exclude: Vec<String>,
 
     /// Output format
     #[clap(
@@ -78,10 +72,6 @@ pub struct Cli {
     #[clap(short, long)]
     pub diff: bool,
 
-    /// Generate git diff between two branches
-    #[clap(long, value_name = "BRANCHES", num_args = 2, value_delimiter = ',')]
-    pub git_diff_branch: Option<Vec<String>>,
-
     /// Retrieve git log between two branches
     #[clap(long, value_name = "BRANCHES", num_args = 2, value_delimiter = ',')]
     pub git_log_branch: Option<Vec<String>>,
@@ -93,14 +83,6 @@ pub struct Cli {
     /// If true, paths in the output will be absolute instead of relative.
     #[clap(long)]
     pub absolute_paths: bool,
-
-    /// Follow symlinks
-    #[clap(short = 'L', long)]
-    pub follow_symlinks: bool,
-
-    /// Include hidden directories and files
-    #[clap(long)]
-    pub hidden: bool,
 
     /// Disable wrapping code inside markdown code blocks
     #[clap(long)]
@@ -126,10 +108,6 @@ pub struct Cli {
     #[clap(long, hide = true)]
     pub no_clipboard: bool,
 
-    /// Skip Git ignore rules from .gitignore, .git/info/exclude, and global Git excludes
-    #[clap(long)]
-    pub no_ignore: bool,
-
     /// Sort order for files
     #[clap(
         long,
@@ -154,10 +132,6 @@ pub struct Cli {
     #[clap(long, value_name = "PERCENT")]
     pub token_map_min_percent: Option<f64>,
 
-    /// Start with all files deselected
-    #[clap(long)]
-    pub deselected: bool,
-
     #[arg(long, hide = true)]
     pub clipboard_daemon: bool,
 }
@@ -166,4 +140,45 @@ pub struct Cli {
 fn parse_serde<T: DeserializeOwned>(s: &str) -> Result<T> {
     serde_json::from_value(serde_json::Value::String(s.to_string()))
         .map_err(|e| anyhow!("Failed to parse value: {}", e))
+}
+
+#[derive(Debug, clap::Subcommand)]
+pub enum Command {
+    /// Explore static calls or imports (requires the entity-map build feature)
+    Graph(crate::graph::GraphArgs),
+}
+
+#[derive(Debug, clap::Args)]
+pub struct SelectionArgs {
+    /// Path to the codebase directory (defaults to the configured `path`, then ".")
+    #[arg(value_name = "PATH_TO_ANALYZE")]
+    pub path: Option<PathBuf>,
+
+    /// Patterns to include
+    #[clap(short = 'i', long = "include")]
+    pub include: Vec<String>,
+
+    /// Patterns to exclude
+    #[clap(short = 'e', long = "exclude")]
+    pub exclude: Vec<String>,
+
+    /// Generate git diff between two branches
+    #[clap(long, value_name = "BRANCHES", num_args = 2, value_delimiter = ',')]
+    pub git_diff_branch: Option<Vec<String>>,
+
+    /// Follow symlinks
+    #[clap(short = 'L', long)]
+    pub follow_symlinks: bool,
+
+    /// Include hidden directories and files
+    #[clap(long)]
+    pub hidden: bool,
+
+    /// Skip Git ignore rules from .gitignore, .git/info/exclude, and global Git excludes
+    #[clap(long)]
+    pub no_ignore: bool,
+
+    /// Start with all files deselected
+    #[clap(long)]
+    pub deselected: bool,
 }

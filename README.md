@@ -77,6 +77,22 @@ code2prompt .
 code2prompt path/to/project --output-file prompt.txt
 ```
 
+### Explore calls and imports
+
+Build from this checkout with `cargo build --locked -p code2prompt --features entity-map`.
+Use the resulting binary to trace callers, inspect nearby functions or map file imports.
+
+```sh
+./target/debug/code2prompt graph calls . --entry main --depth 2
+./target/debug/code2prompt graph calls . --entry count_tokens --reverse --dfs --limit 50 --format json
+./target/debug/code2prompt graph imports . --entry src/main.rs -o imports.mmd
+```
+
+Omit `--entry` to export the complete graph. With an entry, traversal follows outgoing
+edges breadth-first by default. Use `--both` for both directions. Paths are relative to
+the input directory. Graphs use the usual selection filters and default to Mermaid on
+stdout. Static analysis can miss dynamic or ambiguous calls.
+
 ## 🤖 Agent Skill
 
 Teach your coding agent to install and use code2prompt for repository navigation
