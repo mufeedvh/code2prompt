@@ -4,7 +4,7 @@ requires-python = ">=3.11"
 
 [[package]]
 name = "code2prompt-rs"
-version = "4.3.0"
+version = "4.4.0"
 source = { editable = "." }
 
 [package.dev-dependencies]
