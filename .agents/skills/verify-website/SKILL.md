@@ -1,20 +1,19 @@
 ---
 name: verify-website
-description: Verify changes under website/.
+description: Build and check the Astro website after changes to pages, components, content, navigation or dependencies.
 metadata:
   internal: true
 ---
 
 # Verify website
 
-From `website/`, run `pnpm install --frozen-lockfile` only when dependencies are missing
-or package metadata changed, then run:
+Work in `website/`. Use Node as configured in `.github/workflows/website.yml`
+and pnpm from `package.json` (`packageManager`). If dependencies are missing
+or package metadata or lockfile changed, run `pnpm install --frozen-lockfile`.
+Run `pnpm build` for every site change. Keep generated `dist/` out of commits.
 
-```bash
-pnpm build
-```
-
-Check changed pages for broken links or routes, incorrect examples, navigation changes,
-relevant localized copies, and visual regressions when layout or styling changed.
-
-Do not commit `website/dist/`. Report build or environment failures explicitly.
+- Inspect affected routes in the build, including relevant localized copies.
+  Follow sidebar and in-page links to their generated anchors. Check rendered
+  code fences, template expressions and literal dollar signs in changed examples.
+- For layout or styling, check narrow and wide viewports with `pnpm preview`.
+  Use `pnpm dev` for live iteration.
