@@ -117,6 +117,8 @@ jobs:
   release:
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Download artifacts
         uses: actions/download-artifact@v8
@@ -132,5 +134,3 @@ jobs:
           body: "Automatically generated release for ${{ github.ref }}"
           files: |
             artifacts/**
-        env:
-          GITHUB_TOKEN: ${{ secrets.C2P_RELEASE_TOKEN }}
