@@ -224,12 +224,13 @@ impl SelectionEngine {
 
             // Use the directory entry's file type instead of path.is_file()/is_dir() so
             // symlinks (and directory symlink cycles) are not followed. Descend into real
-            // directories before checking selection so include patterns match nested files.
+            // non-excluded directories so include patterns match nested files while keeping
+            // excluded directories pruned.
             if file_type.is_file() {
                 if self.is_selected(relative_path) {
                     selected.push(relative_path.to_path_buf());
                 }
-            } else if file_type.is_dir() {
+            } else if file_type.is_dir() && !self.filter_engine.is_excluded(relative_path) {
                 self.collect_selected_files_recursive(root_path, &path, selected)?;
             }
         }
