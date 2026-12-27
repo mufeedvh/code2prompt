@@ -1,0 +1,104 @@
+name: Publish to crates.io
+
+on:
+  push:
+    tags:
+      - 'v[0-9]*.[0-9]*.[0-9]*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag (e.g. v4.4.0)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: crates-io-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: >-
+      github.repository == 'mufeedvh/code2prompt' &&
+      (github.event_name == 'push' || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    outputs:
+      commit: ${{ steps.release.outputs.commit }}
+      core: ${{ steps.pending.outputs.code2prompt_core }}
+      cli: ${{ steps.pending.outputs.code2prompt }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify the release tag and package versions
+        id: release
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Expected vX.Y.Z"; exit 1; }
+          commit=$(git rev-parse --verify "refs/tags/$TAG^{commit}")
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            test "$commit" = "$GITHUB_SHA"
+          fi
+          git merge-base --is-ancestor "$commit" origin/main || {
+            echo "::error::$TAG is not part of main"
+            exit 1
+          }
+          git checkout --detach "$commit"
+          cargo metadata --locked --no-deps --format-version 1 |
+            jq -e --arg version "${TAG#v}" '
+              [.packages[] | select(.name == "code2prompt_core" or .name == "code2prompt")] |
+              length == 2 and all(.version == $version)
+            ' || { echo "::error::Both crates must match $TAG"; exit 1; }
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+
+      - name: Check which versions still need publishing
+        id: pending
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          for crate in code2prompt_core code2prompt; do
+            index=$(curl --fail --silent --show-error --retry 3 "https://index.crates.io/co/de/$crate")
+            pending=$(jq -esr --arg version "${TAG#v}" '
+              if length == 0 then error("Empty crate index")
+              elif any(.vers == $version and .yanked) then error("Version was yanked")
+              elif any(.vers == $version) then "false"
+              else "true" end
+            ' <<< "$index")
+            echo "$crate=$pending" >> "$GITHUB_OUTPUT"
+          done
+
+      - run: cargo test --locked
+      - run: cargo test --locked --all-features
+
+  publish:
+    needs: verify
+    if: needs.verify.outputs.core == 'true' || needs.verify.outputs.cli == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.verify.outputs.commit }}
+          persist-credentials: false
+
+      - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+        id: auth
+
+      - name: Publish code2prompt_core
+        if: needs.verify.outputs.core == 'true'
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+        run: cargo publish --locked -p code2prompt_core
+
+      - name: Publish code2prompt
+        if: needs.verify.outputs.cli == 'true'
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+        run: cargo publish --locked -p code2prompt
