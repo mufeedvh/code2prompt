@@ -216,7 +216,11 @@ pub fn render_template<T: Serialize>(
 /// # Ok::<(), anyhow::Error>(())
 /// ```
 pub fn write_to_file(output_path: &str, rendered: &str) -> Result<()> {
-    let file = std::fs::File::create(output_path)?;
+    let path = std::path::Path::new(output_path);
+    if let Some(parent) = path.parent().filter(|parent| !parent.as_os_str().is_empty()) {
+        std::fs::create_dir_all(parent)?;
+    }
+    let file = std::fs::File::create(path)?;
     let mut writer = std::io::BufWriter::new(file);
     write!(writer, "{}", rendered)?;
     Ok(())
