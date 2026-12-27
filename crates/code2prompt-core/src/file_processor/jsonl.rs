@@ -9,6 +9,7 @@
 use super::{DefaultTextProcessor, FileProcessor};
 use anyhow::{Context, Result};
 use serde_json::Value;
+use std::borrow::Cow;
 use std::path::Path;
 
 /// JSONL processor that extracts schema and one sample line.
@@ -16,7 +17,10 @@ pub struct JsonLinesProcessor;
 
 impl FileProcessor for JsonLinesProcessor {
     fn process(&self, content: &[u8], path: &Path) -> Result<String> {
-        let text = DefaultTextProcessor.process(content, path)?;
+        let text = match std::str::from_utf8(content) {
+            Ok(text) => Cow::Borrowed(text.strip_prefix('\u{feff}').unwrap_or(text)),
+            Err(_) => Cow::Owned(DefaultTextProcessor.process(content, path)?),
+        };
         let mut lines = text.lines();
 
         // Get first line
