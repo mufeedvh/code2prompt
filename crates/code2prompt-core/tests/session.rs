@@ -107,6 +107,22 @@ mod selection {
     }
 
     #[test]
+    fn excludes_directory_and_its_descendants() {
+        let temp_dir = create_test_project();
+        let config = Code2PromptConfig::builder()
+            .path(temp_dir.path().to_path_buf())
+            .exclude_patterns(vec!["tests".to_string()])
+            .build()
+            .unwrap();
+
+        let mut session = Code2PromptSession::new(config);
+        let selected = session.get_selected_files().unwrap();
+
+        assert!(selected.iter().any(|p| p == Path::new("src/main.rs")));
+        assert!(!selected.iter().any(|p| p.starts_with("tests")));
+    }
+
+    #[test]
     fn clear_user_actions() {
         let temp_dir = create_test_project();
         let config = Code2PromptConfig::builder()
