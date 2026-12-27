@@ -15,6 +15,7 @@
 //! - `code` - File contents
 //! - `extension` - File extension
 //! - `no_codeblock` - Flag to control code block formatting
+//! - `{{code_fence code}}` - Helper: a backtick fence long enough to wrap the text
 //! - `git_diff` - Git diff content
 //! - `git_diff_branch` - Git diff against specific branch
 //! - `git_log_branch` - Git log for specific branch
@@ -32,10 +33,17 @@
 //! # Ok::<(), anyhow::Error>(())
 //! ```
 use anyhow::{Result, anyhow};
-use handlebars::{Handlebars, no_escape};
+use handlebars::{Handlebars, handlebars_helper, no_escape};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use std::io::Write;
+
+// CommonMark 4.5: a fence is closed only by a run of backticks at least as long
+// as its own, so it has to be longer than any run inside the block.
+handlebars_helper!(code_fence: |content: str| {
+    let longest = content.split(|c| c != '`').map(str::len).max().unwrap_or(0);
+    "`".repeat(3.max(longest + 1))
+});
 
 /// Creates and configures a Handlebars template engine instance.
 ///
@@ -69,6 +77,7 @@ use std::io::Write;
 pub fn handlebars_setup(template_str: &str, template_name: &str) -> Result<Handlebars<'static>> {
     let mut handlebars = Handlebars::new();
     handlebars.register_escape_fn(no_escape);
+    handlebars.register_helper("code_fence", Box::new(code_fence));
 
     handlebars
         .register_template_string(template_name, template_str)
