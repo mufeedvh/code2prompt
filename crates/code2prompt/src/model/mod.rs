@@ -20,15 +20,14 @@ pub use template::*;
 use crate::utils::directory_contains_selected_files;
 use code2prompt_core::session::Code2PromptSession;
 
-/// The five main tabs of the TUI
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Tab {
-    FileTree,
-    Settings,
-    Statistics,
-    Template,
-    PromptOutput,
-}
+mod composition;
+pub use composition::*;
+mod workflow;
+pub use workflow::*;
+#[cfg(feature = "entity-map")]
+pub mod explorer;
+#[cfg(feature = "entity-map")]
+pub use explorer::{Explorer, GraphAction, GraphOptions, Snapshot};
 
 /// Input mode for the FileTree tab
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -97,7 +96,11 @@ impl DisplayFileNode {
 
         // Use ignore crate to respect gitignore
         use ignore::WalkBuilder;
-        let walker = WalkBuilder::new(&self.path).max_depth(Some(1)).build();
+        let walker = WalkBuilder::new(&self.path)
+            .max_depth(Some(1))
+            .hidden(!session.config.hidden)
+            .git_ignore(!session.config.no_ignore)
+            .build();
 
         for entry in walker {
             let entry = entry?;
@@ -134,6 +137,15 @@ impl DisplayFileNode {
 #[derive(Debug, Clone)]
 pub enum Message {
     SwitchTab(Tab),
+    MoveComponent(isize),
+    ToggleComponent,
+    ToggleMode,
+    #[cfg(feature = "entity-map")]
+    Graph(GraphAction),
+    #[cfg(feature = "entity-map")]
+    GraphReady(usize, Result<std::sync::Arc<Snapshot>, String>),
+    #[cfg(feature = "entity-map")]
+    GraphExport(Result<(Option<String>, String), String>),
     Quit,
 
     UpdateSearchQuery(String),
@@ -158,7 +170,7 @@ pub enum Message {
     SaveToFile(String),
     ScrollOutput(i16),
 
-    CycleStatisticsView(i8),
+    ShowStatisticsView(StatisticsView),
     ScrollStatistics(i16),
 
     SaveTemplate(String),
@@ -185,6 +197,10 @@ pub enum Message {
 pub struct Model {
     pub session: Code2PromptSession,
     pub current_tab: Tab,
+    pub pages: [Tab; 4],
+    pub composition: Composition,
+    #[cfg(feature = "entity-map")]
+    pub explorer: Explorer,
     pub should_quit: bool,
     pub file_tree_input_mode: FileTreeInputMode,
     pub file_tree_nodes: Vec<DisplayFileNode>,
@@ -203,30 +219,20 @@ impl Default for Model {
         let config = code2prompt_core::configuration::Code2PromptConfig::default();
         let session = Code2PromptSession::new(config);
 
-        Model {
-            session,
-            current_tab: Tab::FileTree,
-            should_quit: false,
-            file_tree_input_mode: FileTreeInputMode::Normal,
-            file_tree_nodes: Vec::new(),
-            search_query: String::new(),
-            tree_cursor: 0,
-            file_tree_scroll: 0,
-            settings: SettingsState::default(),
-            statistics: StatisticsState::default(),
-            template: TemplateState::default(),
-            prompt_output: PromptOutputState::default(),
-            status_message: String::new(),
-        }
+        Self::new(session)
     }
 }
 
 impl Model {
     pub fn new(session: Code2PromptSession) -> Self {
         let template = TemplateState::from_session(&session);
-        Model {
+        let mut model = Model {
             session,
             current_tab: Tab::FileTree,
+            pages: Tab::STEPS,
+            composition: Composition::default(),
+            #[cfg(feature = "entity-map")]
+            explorer: Explorer::default(),
             should_quit: false,
             file_tree_input_mode: FileTreeInputMode::Normal,
             file_tree_nodes: Vec::new(),
@@ -238,7 +244,9 @@ impl Model {
             template,
             prompt_output: PromptOutputState::default(),
             status_message: String::new(),
-        }
+        };
+        model.sync_managed();
+        model
     }
 
     /// Get grouped settings for display
@@ -250,6 +258,65 @@ impl Model {
         let mut new_model = self.clone();
 
         match message {
+            Message::MoveComponent(delta) => {
+                new_model.composition.cursor = new_model
+                    .composition
+                    .cursor
+                    .saturating_add_signed(delta)
+                    .min(Component::ALL.len() - 1);
+                (new_model, Cmd::None)
+            }
+            Message::ToggleComponent => {
+                new_model.toggle_component();
+                (new_model, Cmd::None)
+            }
+            Message::ToggleMode => {
+                new_model.toggle_mode();
+                (new_model, Cmd::None)
+            }
+            #[cfg(feature = "entity-map")]
+            Message::Graph(action) => {
+                let cmd = new_model.graph_action(action);
+                (new_model, cmd)
+            }
+            #[cfg(feature = "entity-map")]
+            Message::GraphReady(revision, result) => {
+                if revision == new_model.explorer.revision {
+                    new_model.explorer.loading = false;
+                    match result {
+                        Ok(snapshot) => {
+                            for (browser, nodes) in
+                                new_model.explorer.browsers.iter_mut().zip(&snapshot.nodes)
+                            {
+                                browser.search(nodes, String::new());
+                            }
+                            new_model.status_message = format!(
+                                "{} files · {} functions",
+                                snapshot.nodes[0].len(),
+                                snapshot.nodes[1].len()
+                            );
+                            new_model.explorer.snapshot = Some(snapshot);
+                        }
+                        Err(error) => {
+                            new_model.status_message = error.clone();
+                            new_model.explorer.error = Some(error);
+                        }
+                    }
+                }
+                (new_model, Cmd::None)
+            }
+            #[cfg(feature = "entity-map")]
+            Message::GraphExport(result) => {
+                let cmd = match result {
+                    Ok((Some(filename), content)) => Cmd::SaveToFile { filename, content },
+                    Ok((None, content)) => Cmd::CopyToClipboard(content),
+                    Err(error) => {
+                        new_model.status_message = error;
+                        Cmd::None
+                    }
+                };
+                (new_model, cmd)
+            }
             Message::Quit => {
                 new_model.should_quit = true;
                 new_model.status_message = "Goodbye!".to_string();
@@ -258,11 +325,19 @@ impl Model {
 
             Message::SwitchTab(tab) => {
                 new_model.current_tab = tab;
-                new_model.status_message = format!("Switched to {:?} tab", tab);
+                new_model.pages[tab.step()] = tab;
+                new_model.status_message.clear();
+                #[cfg(feature = "entity-map")]
+                if matches!(tab, Tab::Imports | Tab::Calls) {
+                    let cmd = new_model.ensure_graph();
+                    return (new_model, cmd);
+                }
                 (new_model, Cmd::None)
             }
 
             Message::RefreshFileTree => {
+                #[cfg(feature = "entity-map")]
+                new_model.invalidate_graph();
                 new_model.status_message = "Refreshing file tree...".to_string();
                 (new_model, Cmd::RefreshFileTree)
             }
@@ -443,54 +518,41 @@ impl Model {
                 (new_model, Cmd::None)
             }
 
-            Message::ToggleSetting(index) => {
+            Message::ToggleSetting(index) | Message::CycleSetting(index) => {
                 let items = new_model.settings.get_settings_items(&new_model.session);
-                if let Some(item) = items.get(index) {
-                    let setting_key = item.key;
-                    let setting_name = new_model.settings.update_setting_by_key(
-                        &mut new_model.session,
-                        setting_key,
-                        SettingAction::Toggle,
-                    );
-                    if setting_key == SettingKey::OutputFormat
-                        && new_model.template.uses_automatic_template
-                    {
-                        new_model
-                            .template
-                            .reset_to_automatic_template(new_model.session.config.output_format);
-                    }
-                    new_model.status_message = format!("Toggled {}", setting_name);
+                let Some(item) = items.get(index) else {
+                    new_model.status_message = format!("Invalid setting index: {index}");
+                    return (new_model, Cmd::None);
+                };
+                let action = if matches!(message, Message::ToggleSetting(_)) {
+                    SettingAction::Toggle
                 } else {
-                    new_model.status_message = format!("Invalid setting index: {}", index);
-                }
-                (new_model, Cmd::None)
-            }
-
-            Message::CycleSetting(index) => {
-                let items = new_model.settings.get_settings_items(&new_model.session);
-                if let Some(item) = items.get(index) {
-                    let setting_key = item.key;
-                    let setting_name = new_model.settings.update_setting_by_key(
-                        &mut new_model.session,
-                        setting_key,
-                        SettingAction::Cycle,
-                    );
-                    if setting_key == SettingKey::OutputFormat
-                        && new_model.template.uses_automatic_template
-                    {
-                        new_model
-                            .template
-                            .reset_to_automatic_template(new_model.session.config.output_format);
-                    }
-                    new_model.status_message = format!("Cycled {}", setting_name);
-                } else {
-                    new_model.status_message = format!("Invalid setting index: {}", index);
+                    SettingAction::Cycle
+                };
+                let name = new_model.settings.update_setting_by_key(
+                    &mut new_model.session,
+                    item.key,
+                    action,
+                );
+                new_model.sync_managed();
+                new_model.status_message = format!("Updated {name}");
+                if matches!(
+                    item.key,
+                    SettingKey::HiddenFiles | SettingKey::NoIgnore | SettingKey::FollowSymlinks
+                ) {
+                    #[cfg(feature = "entity-map")]
+                    new_model.invalidate_graph();
+                    return (new_model, Cmd::RefreshFileTree);
                 }
                 (new_model, Cmd::None)
             }
 
             Message::RunAnalysis => {
                 if !new_model.prompt_output.analysis_in_progress {
+                    new_model.prompt_output.result = None;
+                    new_model.statistics.components.clear();
+                    new_model.statistics.token_map_entries.clear();
+                    new_model.statistics.extension_stats.clear();
                     new_model.prompt_output.analysis_in_progress = true;
                     new_model.prompt_output.analysis_error = None;
                     new_model.status_message = "Running analysis...".to_string();
@@ -498,7 +560,7 @@ impl Model {
 
                     let cmd = Cmd::RunAnalysis {
                         template_content: if new_model.template.uses_automatic_template {
-                            String::new()
+                            new_model.composition.managed(&new_model.session)
                         } else {
                             new_model.template.get_template_content().to_string()
                         },
@@ -513,6 +575,7 @@ impl Model {
 
             Message::AnalysisComplete(results) => {
                 new_model.prompt_output.analysis_in_progress = false;
+                new_model.statistics.components = results.components;
                 new_model.statistics.extension_stats = results.extension_stats;
                 new_model.statistics.token_map_entries = results.token_map_entries;
                 // Reset output scroll so the new content starts at the top.
@@ -520,7 +583,8 @@ impl Model {
 
                 let tokens = results.rendered.token_count;
                 let file_count = results.rendered.files.len();
-                new_model.prompt_output.result = Some(results.rendered);
+                new_model.prompt_output.format = Some(results.format);
+                new_model.prompt_output.result = Some(results.rendered.into());
                 new_model.status_message =
                     format!("Analysis complete! {} tokens, {} files", tokens, file_count);
                 (new_model, Cmd::None)
@@ -573,12 +637,8 @@ impl Model {
                 (new_model, Cmd::None)
             }
 
-            Message::CycleStatisticsView(direction) => {
-                new_model.statistics.view = if direction > 0 {
-                    new_model.statistics.view.next()
-                } else {
-                    new_model.statistics.view.prev()
-                };
+            Message::ShowStatisticsView(view) => {
+                new_model.statistics.view = view;
                 new_model.statistics.scroll = 0;
                 new_model.status_message =
                     format!("Switched to {} view", new_model.statistics.view.as_str());
@@ -606,9 +666,11 @@ impl Model {
             }
 
             Message::ReloadTemplate => {
-                new_model
-                    .template
-                    .reset_to_automatic_template(new_model.session.config.output_format);
+                if !new_model.template.uses_automatic_template {
+                    new_model.toggle_mode();
+                } else {
+                    new_model.sync_managed();
+                }
                 new_model.status_message = "Reloaded template".to_string();
                 (new_model, Cmd::None)
             }
@@ -618,6 +680,7 @@ impl Model {
                 match result {
                     Ok(template_name) => {
                         new_model.template.sync_variables_with_template();
+                        new_model.template.set_focus(TemplateFocus::Editor);
                         new_model.status_message = format!("Loaded template: {}", template_name);
                     }
                     Err(e) => {
@@ -634,6 +697,10 @@ impl Model {
             }
 
             Message::SetTemplateFocus(focus, mode) => {
+                if mode == FocusMode::EditingTemplate && new_model.template.uses_automatic_template
+                {
+                    new_model.toggle_mode();
+                }
                 new_model.template.set_focus(focus);
                 new_model.template.set_focus_mode(mode);
                 if mode == crate::model::template::FocusMode::EditingVariable {

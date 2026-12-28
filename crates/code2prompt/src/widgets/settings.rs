@@ -37,6 +37,7 @@ impl<'a> StatefulWidget for SettingsWidget<'a> {
         // Build grouped settings display
         let mut items: Vec<ListItem> = Vec::new();
         let mut item_index = 0;
+        let mut selected = None;
 
         for group in &settings_groups {
             // Group header
@@ -74,6 +75,7 @@ impl<'a> StatefulWidget for SettingsWidget<'a> {
 
                 // Read cursor directly from Model
                 if item_index == self.model.settings.settings_cursor {
+                    selected = Some(items.len());
                     style = style
                         .bg(Color::Blue)
                         .fg(Color::White)
@@ -105,11 +107,16 @@ impl<'a> StatefulWidget for SettingsWidget<'a> {
             .block(Block::default().borders(Borders::ALL).title("Settings"))
             .highlight_style(Style::default().bg(Color::Blue).fg(Color::White));
 
-        Widget::render(settings_widget, layout[0], buf);
+        StatefulWidget::render(
+            settings_widget,
+            layout[0],
+            buf,
+            &mut ratatui::widgets::ListState::default().with_selected(selected),
+        );
 
         // Instructions
         let instructions = Paragraph::new(
-            "Enter: Run Analysis | ↑↓/jk: Navigate | Space: Toggle | ←→/hl: Cycle Options",
+            "Enter: Generate | ↑↓/jk: Navigate | Space: Toggle | ←→/hl: Cycle Options",
         )
         .block(Block::default().borders(Borders::ALL).title("Controls"))
         .style(Style::default().fg(Color::Gray));

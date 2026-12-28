@@ -117,21 +117,11 @@ impl<'a> StatefulWidget for FileSelectionWidget<'a> {
         Widget::render(tree_widget, layout[0], buf);
 
         // Search bar - read directly from Model
-        let title_spans = vec![
-            Span::styled(
-                "s",
-                Style::default().fg(Color::Red).add_modifier(Modifier::BOLD),
-            ),
-            Span::styled("earch", Style::default().fg(Color::White)),
-            Span::styled(" (text or * ? wildcards)", Style::default().fg(Color::Gray)),
-        ];
+        let mut title = super::shortcut_label("search", self.model.page_shortcuts_active());
+        title.push_span(" (text or * ? wildcards)".gray());
 
         let search_widget = Paragraph::new(self.model.search_query.as_str())
-            .block(
-                Block::default()
-                    .borders(Borders::ALL)
-                    .title(Line::from(title_spans)),
-            )
+            .block(Block::default().borders(Borders::ALL).title(title))
             .style(
                 Style::default().fg(if self.model.search_query.contains('*') {
                     Color::Yellow
@@ -171,7 +161,7 @@ impl<'a> StatefulWidget for FileSelectionWidget<'a> {
 
         // Instructions
         let instructions = Paragraph::new(
-            "Enter: Run Analysis | ↑↓/jk: Navigate | Space: Select/Deselect | ←→/hl: Expand/Collapse | PgUp/PgDn: Scroll | S: Search Mode | Esc: Exit"
+            "Enter: Generate | ↑↓/jk: Navigate | Space: Select/Deselect | ←→/hl: Expand/Collapse | PgUp/PgDn: Scroll | S: Search Mode | Esc: Exit"
         )
         .block(Block::default().borders(Borders::ALL).title("Controls"))
         .style(Style::default().fg(Color::Gray));

@@ -67,7 +67,7 @@ impl TemplateWidget {
                 Constraint::Percentage(35), // Variables
                 Constraint::Percentage(25), // Picker
             ]
-        } else if available_width >= min_width * 2 {
+        } else if available_width >= min_width * 2 && state.get_focus() != TemplateFocus::Picker {
             // 2-column layout, hide picker or make it smaller
             vec![
                 Constraint::Percentage(60), // Editor
@@ -100,7 +100,7 @@ impl TemplateWidget {
             .constraints(constraints)
             .split(area);
 
-        // Render each column if it has space
+        let shortcuts = !state.is_in_editing_mode();
         if columns[0].width > 0 {
             let is_editor_focused = state.get_focus() == TemplateFocus::Editor;
             let is_editing_template =
@@ -112,6 +112,7 @@ impl TemplateWidget {
                 &mut state.editor,
                 is_editor_focused || is_editing_template,
                 has_missing_vars,
+                shortcuts,
             );
         }
 
@@ -126,6 +127,7 @@ impl TemplateWidget {
                 &state.variables,
                 &variables,
                 is_variables_focused || is_editing_variable,
+                shortcuts,
             );
         }
 
@@ -135,6 +137,7 @@ impl TemplateWidget {
                 buf,
                 &state.picker,
                 state.get_focus() == TemplateFocus::Picker,
+                shortcuts,
             );
         }
     }
@@ -151,47 +154,12 @@ impl TemplateWidget {
             // Show different controls based on focus mode
             match state.get_focus_mode() {
                 crate::model::template::FocusMode::Normal => {
-                    // Normal mode: can switch focus with colored letters
-                    let mut spans = vec![
-                        Span::styled(
-                            "Enter: Run Analysis | Focus: ",
-                            Style::default().fg(Color::Gray),
-                        ),
-                        Span::styled(
-                            "e",
-                            Style::default().fg(Color::Red).add_modifier(Modifier::BOLD),
-                        ),
-                        Span::styled("(dit) ", Style::default().fg(Color::Gray)),
-                        Span::styled(
-                            "v",
-                            Style::default().fg(Color::Red).add_modifier(Modifier::BOLD),
-                        ),
-                        Span::styled("(ariables) ", Style::default().fg(Color::Gray)),
-                        Span::styled(
-                            "p",
-                            Style::default().fg(Color::Red).add_modifier(Modifier::BOLD),
-                        ),
-                        Span::styled("(icker) | ", Style::default().fg(Color::Gray)),
-                        Span::styled(
-                            "s",
-                            Style::default().fg(Color::Red).add_modifier(Modifier::BOLD),
-                        ),
-                        Span::styled("(ave Template) ", Style::default().fg(Color::Gray)),
-                    ];
-
-                    let specific_controls = match state.get_focus() {
-                        TemplateFocus::Editor => "",
-                        TemplateFocus::Variables => "",
-                        TemplateFocus::Picker => {
-                            TemplatePickerWidget::get_help_text(true, state.picker.active_list)
-                        }
+                    let help = if state.get_focus() == TemplateFocus::Picker {
+                        TemplatePickerWidget::get_help_text(true, state.picker.active_list)
+                    } else {
+                        "Enter Generate · m Mode · e Edit · v Variables · p Library · w Save"
                     };
-
-                    spans.push(Span::styled(
-                        specific_controls,
-                        Style::default().fg(Color::Gray),
-                    ));
-                    spans
+                    vec![Span::styled(help, Style::default().fg(Color::Gray))]
                 }
                 crate::model::template::FocusMode::EditingTemplate => {
                     vec![Span::styled(
@@ -203,7 +171,7 @@ impl TemplateWidget {
                     let text = if state.variables.is_editing() {
                         "VARIABLE INPUT: Type value | Enter: Save | ESC: Cancel"
                     } else {
-                        "VARIABLE MODE: ↑↓/jk: Navigate | Space: Edit variable | Tab: Next | ESC: Exit"
+                        "VARIABLE MODE: ↑↓/jk: Navigate | Space: Edit variable | ESC: Exit"
                     };
                     vec![Span::styled(text, Style::default().fg(Color::Gray))]
                 }

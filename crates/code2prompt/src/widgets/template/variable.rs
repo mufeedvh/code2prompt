@@ -24,6 +24,7 @@ impl TemplateVariableWidget {
         state: &VariableState,
         variables: &[VariableInfo],
         is_focused: bool,
+        shortcuts: bool,
     ) {
         let border_style = if is_focused {
             Style::default().fg(Color::Yellow)
@@ -118,19 +119,12 @@ impl TemplateVariableWidget {
             lines.push(line);
         }
 
-        let title_spans = vec![
-            Span::styled(
-                "v",
-                Style::default().fg(Color::Red).add_modifier(Modifier::BOLD),
-            ),
-            Span::styled("ariables", Style::default().fg(Color::White)),
-        ];
-
+        let title = crate::widgets::shortcut_label("variables", shortcuts);
         let paragraph = Paragraph::new(lines)
             .block(
                 Block::default()
                     .borders(Borders::ALL)
-                    .title(Line::from(title_spans))
+                    .title(title)
                     .border_style(border_style),
             )
             .wrap(ratatui::widgets::Wrap { trim: false });

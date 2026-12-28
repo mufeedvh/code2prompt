@@ -79,6 +79,15 @@ impl VariableState {
             "Git log between branches".to_string(),
         );
 
+        #[cfg(feature = "entity-map")]
+        for (key, label) in [
+            ("code_map", "Entity map"),
+            ("call_graph", "Call graph"),
+            ("import_graph", "Import graph"),
+        ] {
+            vars.insert(key.into(), format!("{label} (enable in Components)"));
+        }
+
         // File object properties (used within {{#each files}} loops)
         vars.insert(
             "path".to_string(),

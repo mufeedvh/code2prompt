@@ -18,3 +18,16 @@ pub use statistics_by_extension::StatisticsByExtensionWidget;
 pub use statistics_overview::StatisticsOverviewWidget;
 pub use statistics_token_map::StatisticsTokenMapWidget;
 pub use template::TemplateWidget;
+
+pub fn shortcut_label(label: &'static str, active: bool) -> ratatui::text::Line<'static> {
+    use ratatui::prelude::*;
+    if !active {
+        return Line::raw(label).white();
+    }
+    let (key, rest) = label.split_at(label.chars().next().map_or(0, char::len_utf8));
+    Line::from(vec![Span::raw(key).red().bold(), Span::raw(rest).white()])
+}
+
+pub mod composition;
+#[cfg(feature = "entity-map")]
+pub mod explorer;
