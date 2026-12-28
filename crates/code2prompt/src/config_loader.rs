@@ -6,7 +6,7 @@
 use anyhow::{Context, Result};
 use code2prompt_core::configuration::{OutputDestination, TomlConfig};
 use colored::*;
-use log::{debug, info};
+use log::info;
 use std::path::Path;
 
 /// Configuration source information
@@ -34,9 +34,7 @@ pub fn load_config(quiet: bool) -> Result<ConfigSource> {
                 info!("Loaded local config from: {}", local_config_path.display());
                 return Ok(ConfigSource { config });
             }
-            Err(e) => {
-                debug!("Failed to load local config: {}", e);
-            }
+            Err(e) => report_ignored_config(quiet, &e),
         }
     }
 
@@ -61,9 +59,7 @@ pub fn load_config(quiet: bool) -> Result<ConfigSource> {
                     );
                     return Ok(ConfigSource { config });
                 }
-                Err(e) => {
-                    debug!("Failed to load global config: {}", e);
-                }
+                Err(e) => report_ignored_config(quiet, &e),
             }
         }
     }
@@ -82,6 +78,19 @@ pub fn load_config(quiet: bool) -> Result<ConfigSource> {
     Ok(ConfigSource {
         config: TomlConfig::default(),
     })
+}
+
+/// Tell the user that a config file was skipped and none of its settings apply
+fn report_ignored_config(quiet: bool, error: &anyhow::Error) {
+    if !quiet {
+        eprintln!(
+            "{}{}{} Ignoring config: {:#}",
+            "[".bold().white(),
+            "!".bold().yellow(),
+            "]".bold().white(),
+            error
+        );
+    }
 }
 
 /// Load TOML configuration from a file
