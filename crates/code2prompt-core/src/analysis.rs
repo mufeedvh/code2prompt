@@ -74,7 +74,17 @@ pub struct CodebaseAnalysis<'a> {
 }
 
 impl<'a> CodebaseAnalysis<'a> {
+    /// Creates a new analysis over `files` using `total_tokens` as the percentage denominator.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `total_tokens` is `0` while any entry in `files` has a non-zero `token_count`.
     pub fn new(files: &'a [FileEntry], total_tokens: usize) -> Self {
+        let has_nonzero_tokens = files.iter().any(|f| f.token_count > 0);
+        assert!(
+            total_tokens > 0 || !has_nonzero_tokens,
+            "total_tokens cannot be 0 when files contain non-zero tokens"
+        );
         Self {
             files,
             total_tokens,
@@ -160,6 +170,7 @@ impl<'a> CodebaseAnalysis<'a> {
                 path: "(other files)".to_string(),
                 name: "(other files)".to_string(),
                 tokens: hidden_tokens,
+                // hidden_tokens > 0 guarantees total_tokens > 0 via CodebaseAnalysis::new
                 percentage: (hidden_tokens as f64 / self.total_tokens as f64) * 100.0,
                 depth: 0,
                 is_last_child: true,
@@ -197,7 +208,7 @@ impl<'a> CodebaseAnalysis<'a> {
                 extension: ext,
                 file_count: count,
                 tokens,
-                percentage: (tokens as f64 / self.total_tokens as f64) * 100.0,
+                percentage: token_percentage(tokens, self.total_tokens),
             })
             .collect();
 
@@ -373,6 +384,15 @@ fn find_node_by_path<'a>(root: &'a TreeNode, path: &str) -> Option<&'a TreeNode>
     Some(current)
 }
 
+fn token_percentage(tokens: usize, total_tokens: usize) -> f64 {
+    if total_tokens == 0 {
+        debug_assert_eq!(tokens, 0);
+        0.0
+    } else {
+        (tokens as f64 / total_tokens as f64) * 100.0
+    }
+}
+
 /// Rebuild tree with only allowed nodes, creating flat list for display
 fn rebuild_filtered_tree(
     node: &TreeNode,
@@ -385,7 +405,7 @@ fn rebuild_filtered_tree(
 ) {
     // Check if this node should be included
     if !path.is_empty() && allowed_nodes.contains_key(&path) {
-        let percentage = (node.tokens as f64 / total_tokens as f64) * 100.0;
+        let percentage = token_percentage(node.tokens, total_tokens);
         let name = path
             .split('/')
             .rfind(|s| !s.is_empty())

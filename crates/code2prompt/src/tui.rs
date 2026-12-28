@@ -14,23 +14,25 @@ use crossterm::{
 use ratatui::{
     crossterm::event::{KeyCode, KeyEvent, KeyModifiers},
     prelude::*,
-    widgets::*,
 };
 use std::io::{Stdout, stdout};
 use tokio::sync::mpsc;
 
 use crate::clipboard::copy_to_clipboard;
 use crate::model::{
-    AnalysisResults, Cmd, FileTreeInputMode, Message, Model, StatisticsView, Tab, TemplateState,
+    Cmd, FileTreeInputMode, Message, Model, PromptJob, Tab,
     template::{FocusMode, TemplateFocus, VariableCategory},
 };
 use crate::utils::{save_template_to_custom_dir, save_to_file};
-use crate::widgets::{
-    FileSelectionWidget, OutputWidget, SettingsWidget, StatisticsByExtensionWidget,
-    StatisticsOverviewWidget, StatisticsTokenMapWidget, TemplateWidget,
-};
 
+#[cfg(feature = "entity-map")]
+use crate::model::{GraphAction, Snapshot};
 use crate::utils::build_file_tree_from_session;
+
+enum AppEvent {
+    Key(crossterm::event::KeyEvent),
+    Resize,
+}
 
 pub struct TuiApp {
     model: Model,
@@ -69,11 +71,6 @@ impl TuiApp {
         // instead of busy-polling and redrawing at full speed (issue #352). A detached
         // std thread is used rather than spawn_blocking so the process can still exit
         // even though this reader stays blocked in `read()`.
-        enum AppEvent {
-            Key(crossterm::event::KeyEvent),
-            Resize,
-        }
-
         let (event_tx, mut event_rx) = mpsc::unbounded_channel::<AppEvent>();
         std::thread::Builder::new()
             .name("tui-event-reader".to_string())
@@ -101,60 +98,29 @@ impl TuiApp {
         // Initial render so the UI is visible before the first event arrives.
         let model = &self.model;
         self.terminal
-            .draw(|frame| TuiApp::render_with_model(model, frame))?;
+            .draw(|frame| code2prompt::render(model, frame))?;
 
         loop {
             // Block until a terminal event or an internal message arrives; no polling, no sleep.
-            let mut messages = Vec::new();
-
-            enum Incoming {
-                Event(Option<AppEvent>),
-                Message(Option<Message>),
+            tokio::select! {
+                event = event_rx.recv() => match event {
+                    Some(event) => self.handle_event(event)?,
+                    None => break,
+                },
+                message = self.message_rx.recv() => match message {
+                    Some(message) => self.handle_message(message)?,
+                    None => break,
+                },
             }
 
-            let incoming = tokio::select! {
-                event = event_rx.recv() => Incoming::Event(event),
-                message = self.message_rx.recv() => Incoming::Message(message),
-            };
-
-            match incoming {
-                Incoming::Event(Some(AppEvent::Key(key))) => {
-                    let ratatui_key = self.convert_crossterm_key(key);
-                    if let Some(message) = Self::handle_key_event(&self.model, ratatui_key) {
-                        messages.push(message);
-                    }
-                }
-                // Resize just triggers the redraw below.
-                Incoming::Event(Some(AppEvent::Resize)) => {}
-                // Event reader stopped; no more terminal events can arrive.
-                Incoming::Event(None) => break,
-                Incoming::Message(Some(message)) => messages.push(message),
-                // All internal senders dropped; nothing more can arrive.
-                Incoming::Message(None) => break,
+            // Each key can change the active view or enter a text field.
+            for _ in 0..64 {
+                let Ok(event) = event_rx.try_recv() else {
+                    break;
+                };
+                self.handle_event(event)?;
             }
-
-            // Drain any remaining queued terminal events and coalesce them (e.g. fast scrolling).
-            while let Ok(event) = event_rx.try_recv() {
-                if let AppEvent::Key(key) = event {
-                    let ratatui_key = self.convert_crossterm_key(key);
-                    if let Some(message) = Self::handle_key_event(&self.model, ratatui_key) {
-                        if let Some(last_message) = messages.last_mut()
-                            && self.try_coalesce_messages(last_message, &message)
-                        {
-                            continue; // Message was coalesced
-                        }
-                        messages.push(message);
-                    }
-                }
-            }
-
-            // Handle internal messages (non-blocking)
             while let Ok(message) = self.message_rx.try_recv() {
-                messages.push(message);
-            }
-
-            // Handle all messages
-            for message in messages {
                 self.handle_message(message)?;
             }
 
@@ -165,81 +131,20 @@ impl TuiApp {
             // Render the UI (borrow the model instead of cloning it every frame)
             let model = &self.model;
             self.terminal
-                .draw(|frame| TuiApp::render_with_model(model, frame))?;
+                .draw(|frame| code2prompt::render(model, frame))?;
         }
 
         Ok(())
     }
 
-    /// Render the TUI using the provided model and frame.
-    ///
-    /// This function handles the layout and rendering of all components based on the current state.
-    /// It divides the terminal into sections for the tab bar, content area, and status bar,
-    /// and renders the appropriate widgets for the active tab.
-    ///
-    /// # Arguments
-    ///
-    /// * `model` - The current application state model
-    /// * `frame` - The frame to render the UI components onto
-    ///
-    fn render_with_model(model: &Model, frame: &mut Frame) {
-        let area = frame.area();
-
-        // ~~~ Main layout ~~~
-        let main_layout = Layout::default()
-            .direction(Direction::Vertical)
-            .constraints([
-                Constraint::Length(3), // Tab bar
-                Constraint::Min(0),    // Content
-                Constraint::Length(3), // Status bar
-            ])
-            .split(area);
-
-        // Tab bar
-        Self::render_tab_bar_static(model, frame, main_layout[0]);
-
-        // Current tab content
-        match model.current_tab {
-            Tab::FileTree => {
-                let widget = FileSelectionWidget::new(model);
-                let mut state = ();
-                frame.render_stateful_widget(widget, main_layout[1], &mut state);
-            }
-            Tab::Settings => {
-                let widget = SettingsWidget::new(model);
-                let mut state = ();
-                frame.render_stateful_widget(widget, main_layout[1], &mut state);
-            }
-            Tab::Statistics => match model.statistics.view {
-                StatisticsView::Overview => {
-                    let widget = StatisticsOverviewWidget::new(model);
-                    frame.render_widget(widget, main_layout[1]);
-                }
-                StatisticsView::TokenMap => {
-                    let widget = StatisticsTokenMapWidget::new(model);
-                    let mut state = ();
-                    frame.render_stateful_widget(widget, main_layout[1], &mut state);
-                }
-                StatisticsView::Extensions => {
-                    let widget = StatisticsByExtensionWidget::new(model);
-                    let mut state = ();
-                    frame.render_stateful_widget(widget, main_layout[1], &mut state);
-                }
-            },
-            Tab::Template => {
-                let widget = TemplateWidget::new(model);
-                let mut state = TemplateState::from_model(model);
-                frame.render_stateful_widget(widget, main_layout[1], &mut state);
-            }
-            Tab::PromptOutput => {
-                let widget = OutputWidget::new(model);
-                let mut state = ();
-                frame.render_stateful_widget(widget, main_layout[1], &mut state);
-            }
+    fn handle_event(&mut self, event: AppEvent) -> Result<()> {
+        if let AppEvent::Key(key) = event
+            && let Some(message) =
+                Self::handle_key_event(&self.model, self.convert_crossterm_key(key))
+        {
+            self.handle_message(message)?;
         }
-
-        // Status bar
-        Self::render_status_bar_static(model, frame, main_layout[2]);
+        Ok(())
     }
 
     /// Handle a key event and return an optional message.
@@ -265,55 +170,76 @@ impl TuiApp {
 
         // Check if we're in template editing mode - ESC should exit editing mode, not quit app
         if model.current_tab == Tab::Template && model.template.is_in_editing_mode() {
-            if key.code == KeyCode::Esc {
-                return Some(Message::SetTemplateFocusMode(FocusMode::Normal));
-            }
             // In editing modes, delegate to template handler
             return Self::handle_template_keys(model, key);
         }
 
-        // Global shortcuts (only when not in search mode or template editing mode)
+        if key.code == KeyCode::Char('q') && key.modifiers.contains(KeyModifiers::CONTROL) {
+            return Some(Message::Quit);
+        }
+        #[cfg(feature = "entity-map")]
+        if matches!(model.current_tab, Tab::Calls | Tab::Imports)
+            && model.explorer.browsers[model.graph_kind()?].typing
+        {
+            let action = match key.code {
+                KeyCode::Esc => GraphAction::Cancel,
+                KeyCode::Enter => GraphAction::Open,
+                KeyCode::Backspace => GraphAction::Delete,
+                KeyCode::Up => GraphAction::Move(-1),
+                KeyCode::Down => GraphAction::Move(1),
+                KeyCode::Char('[') => return model.cycle_page(-1),
+                KeyCode::Char(']') => return model.cycle_page(1),
+                KeyCode::Char(c) => GraphAction::Type(c),
+                _ => return None,
+            };
+            return Some(Message::Graph(action));
+        }
+        if let KeyCode::Char(c) = key.code
+            && !key
+                .modifiers
+                .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT)
+            && let Some(message) = model.page_shortcut(c)
+        {
+            return Some(message);
+        }
+        let step = model.current_tab.step();
         match key.code {
-            KeyCode::Char('q') if key.modifiers.contains(KeyModifiers::CONTROL) => {
-                return Some(Message::Quit);
-            }
             KeyCode::Esc => return Some(Message::Quit),
-            KeyCode::Char('1') => return Some(Message::SwitchTab(Tab::FileTree)),
-            KeyCode::Char('2') => return Some(Message::SwitchTab(Tab::Settings)),
-            KeyCode::Char('3') => return Some(Message::SwitchTab(Tab::Statistics)),
-            KeyCode::Char('4') => return Some(Message::SwitchTab(Tab::Template)),
-            KeyCode::Char('5') => return Some(Message::SwitchTab(Tab::PromptOutput)),
-            KeyCode::Tab if !key.modifiers.contains(KeyModifiers::SHIFT) => {
-                // Cycle through tabs: Selection -> Settings -> Statistics -> Template -> Output -> Selection
-                let next_tab = match model.current_tab {
-                    Tab::FileTree => Tab::Settings,
-                    Tab::Settings => Tab::Statistics,
-                    Tab::Statistics => Tab::Template,
-                    Tab::Template => Tab::PromptOutput,
-                    Tab::PromptOutput => Tab::FileTree,
-                };
-                return Some(Message::SwitchTab(next_tab));
+            KeyCode::Char(c @ '1'..='4') => {
+                return Some(Message::SwitchTab(model.pages[c as usize - '1' as usize]));
             }
-            KeyCode::BackTab | KeyCode::Tab if key.modifiers.contains(KeyModifiers::SHIFT) => {
-                // Cycle through tabs in reverse: Selection <- Settings <- Statistics <- Template <- Output <- Selection
-                let prev_tab = match model.current_tab {
-                    Tab::FileTree => Tab::PromptOutput,
-                    Tab::Settings => Tab::FileTree,
-                    Tab::Statistics => Tab::Settings,
-                    Tab::Template => Tab::Statistics,
-                    Tab::PromptOutput => Tab::Template,
+            KeyCode::BackTab => return Some(Message::SwitchTab(model.pages[(step + 3) % 4])),
+            KeyCode::Tab => {
+                let by = if key.modifiers.contains(KeyModifiers::SHIFT) {
+                    3
+                } else {
+                    1
                 };
-                return Some(Message::SwitchTab(prev_tab));
+                return Some(Message::SwitchTab(model.pages[(step + by) % 4]));
             }
+            KeyCode::Char('[') => return model.cycle_page(-1),
+            KeyCode::Char(']') => return model.cycle_page(1),
             _ => {}
         }
 
         // Tab-specific shortcuts
         let key = Self::vim_navigation_key(model, key);
         match model.current_tab {
+            Tab::Components => match key.code {
+                KeyCode::Up => Some(Message::MoveComponent(-1)),
+                KeyCode::Down => Some(Message::MoveComponent(1)),
+                KeyCode::Char(' ') => Some(Message::ToggleComponent),
+                KeyCode::Char('m') => Some(Message::ToggleMode),
+                KeyCode::Enter => Some(Message::RunAnalysis),
+                #[cfg(feature = "entity-map")]
+                _ if model.graph_kind().is_some() => Self::graph_options(key.code),
+                _ => None,
+            },
+            #[cfg(feature = "entity-map")]
+            Tab::Imports | Tab::Calls => Self::graph_keys(key.code),
             Tab::FileTree => Self::handle_file_tree_keys(model, key),
             Tab::Settings => Self::handle_settings_keys(model, key),
-            Tab::Statistics => Self::handle_statistics_keys(key),
+            Tab::Statistics => Self::handle_statistics_keys(model, key),
             Tab::Template => Self::handle_template_keys(model, key),
             Tab::PromptOutput => Self::handle_prompt_output_keys(model, key),
         }
@@ -386,6 +312,38 @@ impl TuiApp {
         }
     }
 
+    #[cfg(feature = "entity-map")]
+    fn graph_options(code: KeyCode) -> Option<Message> {
+        Some(Message::Graph(match code {
+            KeyCode::Char('e') => GraphAction::Export(false),
+            KeyCode::Char('y') => GraphAction::Export(true),
+            KeyCode::Char(c @ ('o' | 'f' | 'd' | 'w' | 'b' | '+' | '-')) => {
+                GraphAction::Configure(c)
+            }
+            _ => return None,
+        }))
+    }
+
+    #[cfg(feature = "entity-map")]
+    fn graph_keys(code: KeyCode) -> Option<Message> {
+        Some(Message::Graph(match code {
+            KeyCode::Up => GraphAction::Move(-1),
+            KeyCode::Down => GraphAction::Move(1),
+            KeyCode::PageUp => GraphAction::Move(-10),
+            KeyCode::PageDown => GraphAction::Move(10),
+            KeyCode::Left => GraphAction::Column(-1),
+            KeyCode::Right => GraphAction::Column(1),
+            KeyCode::Enter => GraphAction::Open,
+            KeyCode::Backspace => GraphAction::Back,
+            KeyCode::Char(' ') => GraphAction::Toggle,
+            KeyCode::Char('/') => GraphAction::Search,
+            KeyCode::Char('r') => GraphAction::Reload,
+            KeyCode::Char('x') => GraphAction::SwitchKind,
+            KeyCode::Char('m') => GraphAction::Configure('f'),
+            _ => return Self::graph_options(code),
+        }))
+    }
+
     fn handle_settings_keys(model: &Model, key: KeyEvent) -> Option<Message> {
         match key.code {
             KeyCode::Up => Some(Message::MoveSettingsCursor(-1)),
@@ -399,11 +357,11 @@ impl TuiApp {
         }
     }
 
-    fn handle_statistics_keys(key: KeyEvent) -> Option<Message> {
+    fn handle_statistics_keys(model: &Model, key: KeyEvent) -> Option<Message> {
         match key.code {
             KeyCode::Enter => Some(Message::RunAnalysis),
-            KeyCode::Left => Some(Message::CycleStatisticsView(-1)), // Previous view
-            KeyCode::Right => Some(Message::CycleStatisticsView(1)), // Next view
+            KeyCode::Left => model.cycle_page(-1), // Previous view
+            KeyCode::Right => model.cycle_page(1), // Next view
             KeyCode::Up => Some(Message::ScrollStatistics(-1)),
             KeyCode::Down => Some(Message::ScrollStatistics(1)),
             KeyCode::PageUp => Some(Message::ScrollStatistics(-5)),
@@ -419,7 +377,8 @@ impl TuiApp {
         let current_focus = model.template.get_focus();
 
         // Handle ESC key to exit editing modes
-        if key.code == KeyCode::Esc && is_in_editing_mode {
+        if key.code == KeyCode::Esc && is_in_editing_mode && !model.template.variables.is_editing()
+        {
             return Some(Message::SetTemplateFocusMode(FocusMode::Normal));
         }
 
@@ -461,6 +420,12 @@ impl TuiApp {
             }
         }
 
+        if current_focus == TemplateFocus::Picker && key.code == KeyCode::Enter {
+            return Some(Message::LoadTemplate);
+        }
+        if key.code == KeyCode::Char('m') {
+            return Some(Message::ToggleMode);
+        }
         // Normal mode: Handle global shortcuts and focus switching
         match key.code {
             KeyCode::Char('e') | KeyCode::Char('E') => {
@@ -481,14 +446,13 @@ impl TuiApp {
                     FocusMode::Normal,
                 ));
             }
-            KeyCode::Char('s') | KeyCode::Char('S') => {
+            KeyCode::Char('w') | KeyCode::Char('W') => {
                 // Save template with timestamp
-                let timestamp = chrono::Utc::now().format("%Y%m%d_%H%M%S");
-                let filename = format!("custom_template_{}", timestamp);
+                let timestamp = chrono::Utc::now().format("%Y%m%d_%H%M%S_%f");
+                let filename = format!("custom_template_{timestamp}.hbs");
                 return Some(Message::SaveTemplate(filename));
             }
-            KeyCode::Char('r') | KeyCode::Char('R') => {
-                // Reload default template
+            KeyCode::Char('r') | KeyCode::Char('R') if current_focus != TemplateFocus::Picker => {
                 return Some(Message::ReloadTemplate);
             }
             KeyCode::Enter => {
@@ -527,7 +491,11 @@ impl TuiApp {
             KeyCode::Char('c') | KeyCode::Char('C') => Some(Message::CopyToClipboard),
             KeyCode::Char('s') | KeyCode::Char('S') => {
                 let timestamp = chrono::Utc::now().format("%Y%m%d_%H%M%S");
-                let extension = match model.session.config.output_format {
+                let extension = match model
+                    .prompt_output
+                    .format
+                    .unwrap_or(model.session.config.output_format)
+                {
                     code2prompt_core::template::OutputFormat::Markdown => "md",
                     code2prompt_core::template::OutputFormat::Json => "json",
                     code2prompt_core::template::OutputFormat::Xml => "xml",
@@ -541,7 +509,6 @@ impl TuiApp {
     }
 
     /// Handle a message using the Elm/Redux pattern.
-    /// This uses the pure Model::update() function and executes any side effects.
     fn handle_message(&mut self, message: Message) -> Result<()> {
         let tree_changed = matches!(
             message,
@@ -549,10 +516,12 @@ impl TuiApp {
                 | Message::ToggleFileSelection(_)
                 | Message::ExpandDirectory(_)
         );
-        let (new_model, cmd) = self.model.update(message);
-        let selection_changed =
-            new_model.session.config.deselected != self.model.session.config.deselected;
-        self.model = new_model;
+        #[cfg(feature = "entity-map")]
+        let tree_changed = tree_changed || matches!(message, Message::Graph(GraphAction::Toggle));
+        let deselected = self.model.session.config.deselected;
+        let cmd = self.model.apply(message);
+        let tree_changed = tree_changed || matches!(cmd, Cmd::RefreshFileTree);
+        let selection_changed = deselected != self.model.session.config.deselected;
 
         // Execute any side effects
         self.execute_cmd(cmd)?;
@@ -592,31 +561,52 @@ impl TuiApp {
                 template_content,
                 user_variables,
             } => {
-                // Use the current session state (with all user selections)
-                let mut session = self.model.session.clone();
+                let job = PromptJob::new(&self.model, template_content, user_variables);
                 let tx = self.message_tx.clone();
-
                 tokio::spawn(async move {
-                    // An empty template delegates to the core's format-specific default.
-                    session.config.template_str = template_content;
-                    session.config.template_name = if session.config.template_str.is_empty() {
-                        "default".to_string()
-                    } else {
-                        "Custom Template".to_string()
+                    let response = match tokio::task::spawn_blocking(move || job.generate()).await {
+                        Ok(Ok(results)) => Message::AnalysisComplete(results),
+                        Ok(Err(error)) => Message::AnalysisError(format!("{error:#}")),
+                        Err(error) => Message::AnalysisError(error.to_string()),
                     };
-
-                    // Transfer user variables from TUI to session config
-                    session.config.user_variables = user_variables;
-
-                    match session.generate_prompt() {
-                        Ok(rendered) => {
-                            let result = AnalysisResults::new(&session, rendered);
-                            let _ = tx.send(Message::AnalysisComplete(result));
-                        }
-                        Err(e) => {
-                            let _ = tx.send(Message::AnalysisError(e.to_string()));
-                        }
-                    }
+                    let _ = tx.send(response);
+                });
+            }
+            #[cfg(feature = "entity-map")]
+            Cmd::BuildGraph(revision) => {
+                let session = self.model.session.clone();
+                let tx = self.message_tx.clone();
+                tokio::spawn(async move {
+                    let result = tokio::task::spawn_blocking(move || Snapshot::build(session))
+                        .await
+                        .map_err(|e| e.to_string())
+                        .and_then(|r| r.map_err(|e| format!("{e:#}")));
+                    let _ = tx.send(Message::GraphReady(revision, result));
+                });
+            }
+            #[cfg(feature = "entity-map")]
+            Cmd::ExportGraph { kind, copy } => {
+                let mut session = self.model.session.clone();
+                let options = self.model.composition.graphs[kind].clone();
+                let mut explorer = self.model.explorer.clone();
+                let tx = self.message_tx.clone();
+                tokio::spawn(async move {
+                    let filename = (!copy).then(|| {
+                        format!(
+                            "{}_{}.{}",
+                            ["imports", "calls"][kind],
+                            chrono::Utc::now().format("%Y%m%d_%H%M%S_%f"),
+                            if options.json { "json" } else { "mmd" }
+                        )
+                    });
+                    let result = tokio::task::spawn_blocking(move || {
+                        explorer.output(&mut session, kind, &options)
+                    })
+                    .await
+                    .map_err(|e| e.to_string())
+                    .and_then(|r| r.map_err(|e| format!("{e:#}")))
+                    .map(|s| (filename, s));
+                    let _ = tx.send(Message::GraphExport(result));
                 });
             }
 
@@ -657,52 +647,6 @@ impl TuiApp {
         Ok(())
     }
 
-    fn render_tab_bar_static(model: &Model, frame: &mut Frame, area: Rect) {
-        let tabs = vec![
-            "1. Selection",
-            "2. Settings",
-            "3. Statistics",
-            "4. Template",
-            "5. Output",
-        ];
-        let selected = match model.current_tab {
-            Tab::FileTree => 0,
-            Tab::Settings => 1,
-            Tab::Statistics => 2,
-            Tab::Template => 3,
-            Tab::PromptOutput => 4,
-        };
-
-        let tabs_widget = Tabs::new(tabs)
-            .block(
-                Block::default()
-                    .borders(Borders::ALL)
-                    .title("Code2Prompt TUI"),
-            )
-            .select(selected)
-            .style(Style::default().fg(Color::White))
-            .highlight_style(
-                Style::default()
-                    .fg(Color::Yellow)
-                    .add_modifier(Modifier::BOLD),
-            );
-
-        frame.render_widget(tabs_widget, area);
-    }
-
-    fn render_status_bar_static(model: &Model, frame: &mut Frame, area: Rect) {
-        let status_text = if !model.status_message.is_empty() {
-            model.status_message.clone()
-        } else {
-            "Tab/Shift+Tab: Switch tabs | 1/2/3/4: Direct tab | Enter: Run Analysis | Esc/Ctrl+Q: Quit".to_string()
-        };
-
-        let status_widget = Paragraph::new(status_text)
-            .block(Block::default().borders(Borders::ALL))
-            .style(Style::default().fg(Color::Cyan));
-        frame.render_widget(status_widget, area);
-    }
-
     /// Convert crossterm KeyEvent to ratatui KeyEvent
     fn convert_crossterm_key(&self, key: crossterm::event::KeyEvent) -> KeyEvent {
         use ratatui::crossterm::event::{KeyCode, KeyEventKind, KeyEventState, KeyModifiers};
@@ -736,33 +680,6 @@ impl TuiApp {
                 crossterm::event::KeyEventKind::Release => KeyEventKind::Release,
             },
             state: KeyEventState::from_bits_truncate(key.state.bits()),
-        }
-    }
-
-    /// Try to coalesce two messages if they are similar (e.g., scroll events)
-    fn try_coalesce_messages(&self, last_message: &mut Message, new_message: &Message) -> bool {
-        match (last_message, new_message) {
-            (Message::MoveTreeCursor(delta1), Message::MoveTreeCursor(delta2)) => {
-                *delta1 += delta2;
-                true
-            }
-            (Message::MoveSettingsCursor(delta1), Message::MoveSettingsCursor(delta2)) => {
-                *delta1 += delta2;
-                true
-            }
-            (Message::ScrollStatistics(delta1), Message::ScrollStatistics(delta2)) => {
-                *delta1 += delta2;
-                true
-            }
-            (Message::ScrollOutput(delta1), Message::ScrollOutput(delta2)) => {
-                *delta1 += delta2;
-                true
-            }
-            (Message::TemplatePickerMove(delta1), Message::TemplatePickerMove(delta2)) => {
-                *delta1 += delta2;
-                true
-            }
-            _ => false, // Cannot coalesce these messages
         }
     }
 }

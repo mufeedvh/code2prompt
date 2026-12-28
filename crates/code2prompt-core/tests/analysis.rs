@@ -228,3 +228,49 @@ mod filtering {
         assert!(small.is_none(), "small.rs should be filtered out");
     }
 }
+
+mod zero_total_tokens {
+    use super::*;
+
+    #[test]
+    fn empty_analysis_returns_no_statistics() {
+        let analysis = CodebaseAnalysis::new(&[], 0);
+
+        assert!(
+            analysis
+                .token_map(TokenMapOptions {
+                    max_lines: 10,
+                    min_percent: 0.0,
+                })
+                .is_empty()
+        );
+
+        assert!(analysis.by_extension().is_empty());
+    }
+
+    #[test]
+    fn zero_token_file_has_zero_percentage() {
+        let files = [mock_file("empty.rs", 0, false)];
+        let analysis = CodebaseAnalysis::new(&files, 0);
+
+        let entries = analysis.token_map(TokenMapOptions {
+            max_lines: 10,
+            min_percent: 0.0,
+        });
+
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].percentage, 0.0);
+
+        let stats = analysis.by_extension();
+
+        assert_eq!(stats.len(), 1);
+        assert_eq!(stats[0].percentage, 0.0);
+    }
+
+    #[test]
+    #[should_panic(expected = "total_tokens cannot be 0")]
+    fn nonzero_tokens_with_zero_total_panics() {
+        let files = [mock_file("a.rs", 100, false), mock_file("b.py", 50, false)];
+        let _ = CodebaseAnalysis::new(&files, 0);
+    }
+}

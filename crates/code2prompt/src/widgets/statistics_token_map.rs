@@ -33,7 +33,7 @@ impl<'a> StatefulWidget for StatisticsTokenMapWidget<'a> {
             ])
             .split(area);
 
-        let title = "🗂️  Token Map";
+        let title = "File inputs · 🗂️  Token Map";
 
         if self.model.statistics.token_map_entries.is_empty() {
             let placeholder_text = if self.model.prompt_output.result.is_some() {
@@ -51,23 +51,22 @@ impl<'a> StatefulWidget for StatisticsTokenMapWidget<'a> {
             Widget::render(placeholder_widget, layout[0], buf);
 
             // Instructions
-            let instructions = Paragraph::new(
-                "Enter: Run Analysis | ←→/hl: Switch View | Tab/Shift+Tab: Switch Tab",
-            )
-            .block(Block::default().borders(Borders::ALL).title("Controls"))
-            .style(Style::default().fg(Color::Gray));
+            let instructions =
+                Paragraph::new("Enter: Generate | ←→/hl: Switch View | Tab/Shift+Tab: Switch Tab")
+                    .block(Block::default().borders(Borders::ALL).title("Controls"))
+                    .style(Style::default().fg(Color::Gray));
             Widget::render(instructions, layout[1], buf);
             return;
         }
 
         // Use the shared token map formatting logic from token_map.rs with adaptive layout
-        let total_tokens = self
+        let total_tokens: usize = self
             .model
-            .prompt_output
-            .result
-            .as_ref()
-            .map(|r| r.token_count)
-            .unwrap_or(0);
+            .statistics
+            .extension_stats
+            .iter()
+            .map(|(_, tokens, _)| tokens)
+            .sum();
         let terminal_width = area.width as usize;
         let formatted_lines = format_token_map_for_tui(
             &self.model.statistics.token_map_entries,
@@ -142,7 +141,7 @@ impl<'a> StatefulWidget for StatisticsTokenMapWidget<'a> {
         Widget::render(token_map_widget, layout[0], buf);
 
         // Instructions
-        let instructions = Paragraph::new("Enter: Run Analysis | ←→/hl: Switch View | ↑↓/jk/PgUp/PgDn: Scroll | Tab/Shift+Tab: Switch Tab")
+        let instructions = Paragraph::new("Enter: Generate | ←→/hl: Switch View | ↑↓/jk/PgUp/PgDn: Scroll | Tab/Shift+Tab: Switch Tab")
             .block(Block::default().borders(Borders::ALL).title("Controls"))
             .style(Style::default().fg(Color::Gray));
         Widget::render(instructions, layout[1], buf);

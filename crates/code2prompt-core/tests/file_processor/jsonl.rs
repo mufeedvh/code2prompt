@@ -74,3 +74,49 @@ fn with_fallback() {
     // Should fallback to raw text
     assert!(result.contains("invalid json content"));
 }
+
+#[test]
+fn non_utf8_gb2312_content() {
+    let processor = JsonLinesProcessor;
+    let mut line = Vec::new();
+    // Build a JSON object with a GB2312 value ("你好" = 0xC4E3 0xBAC3) repeated
+    // so chardetng has enough context to detect the legacy encoding reliably.
+    line.extend_from_slice(b"{\"msg\":\"");
+    for _ in 0..25 {
+        line.extend_from_slice(&[0xC4, 0xE3, 0xBA, 0xC3]);
+    }
+    line.extend_from_slice(b"\",\"id\":1}\n{\"msg\":\"second\",\"id\":2}");
+
+    let result = processor
+        .process(&line, &PathBuf::from("test.jsonl"))
+        .unwrap();
+
+    assert!(
+        result.contains("你好你好"),
+        "Expected decoded GB2312 text in: {result}"
+    );
+    assert!(result.contains("Sample: {\"msg\":\""));
+    assert!(result.contains("[1 more lines omitted]"));
+
+    // The full directory traversal path drops files whose processed output still
+    // contains U+FFFD when the raw bytes are not valid UTF-8.
+    let temp_dir = tempfile::TempDir::new().unwrap();
+    std::fs::write(temp_dir.path().join("data.jsonl"), &line).unwrap();
+    let config = code2prompt_core::configuration::Code2PromptConfig::builder()
+        .path(temp_dir.path().to_path_buf())
+        .build()
+        .unwrap();
+    let (_, files) = code2prompt_core::path::traverse_directory(&config, None).unwrap();
+    assert_eq!(files.len(), 1, "non-UTF-8 JSONL file should not be dropped");
+    assert!(files[0].code.contains("你好你好"));
+}
+
+#[test]
+fn utf8_with_bom() {
+    let content = "\u{feff}{\"msg\":\"café\"}";
+    let result = JsonLinesProcessor
+        .process(content.as_bytes(), &PathBuf::from("test.jsonl"))
+        .unwrap();
+
+    assert!(result.contains("Sample: {\"msg\":\"café\"}"));
+}

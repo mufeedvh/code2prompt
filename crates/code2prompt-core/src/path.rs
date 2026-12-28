@@ -99,7 +99,7 @@ pub fn traverse_directory_with_stats(
     config.validate_features()?;
 
     // Phase 1: Discovery - Build tree and collect files to process
-    let (tree, files_to_process) = discover_files(config, selection_engine)?;
+    let (tree, files_to_process) = discover_files(config, selection_engine, true)?;
 
     // Phase 2: Processing - Process files in parallel
     let (mut files, stats) = process_files_parallel(files_to_process, config)?;
@@ -107,6 +107,15 @@ pub fn traverse_directory_with_stats(
     // Phase 3: Assembly - Sort and return results
     let (tree_str, files) = assemble_results(tree, &mut files, config)?;
     Ok((tree_str, files, stats))
+}
+
+#[cfg(feature = "entity-map")]
+pub(crate) fn graph_paths(
+    config: &Code2PromptConfig,
+    selection: &mut crate::selection::SelectionEngine,
+) -> Result<Vec<PathBuf>> {
+    let (_, files) = discover_files(config, Some(selection), false)?;
+    Ok(files.into_iter().map(|file| file.relative_path).collect())
 }
 
 /// Phase 1: Discovery - Walk directories, build tree, and collect files that need processing
@@ -118,6 +127,7 @@ pub fn traverse_directory_with_stats(
 fn discover_files(
     config: &Code2PromptConfig,
     mut selection_engine: Option<&mut crate::selection::SelectionEngine>,
+    build_tree: bool,
 ) -> Result<(Tree<String>, Vec<FileToProcess>)> {
     let canonical_root_path = config.path.canonicalize()?;
     let parent_directory = display_name(&canonical_root_path);
@@ -160,7 +170,7 @@ fn discover_files(
             // Directory Tree
             let include_in_tree = config.full_directory_tree || entry_match;
 
-            if include_in_tree {
+            if build_tree && include_in_tree {
                 let mut current_tree = &mut tree;
                 for component in relative_path.components() {
                     let component_str = component.as_os_str().to_string_lossy().to_string();

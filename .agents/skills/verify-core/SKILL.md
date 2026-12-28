@@ -1,47 +1,21 @@
 ---
 name: verify-core
-description: Verify changes under crates/code2prompt-core.
+description: Check code2prompt-core changes to selection, processing, Git, analysis, templates and session behavior.
 metadata:
   internal: true
 ---
 
 # Verify core
 
-Run all commands from the repository root.
+Start with the affected integration target from `crates/code2prompt-core/tests/`,
+for example `cargo test --locked -p code2prompt_core --test filter`. Append a
+module filter such as `precedence::` to narrow it. Use `--lib` for private tests.
 
-## Targeted testing
+- For selection and loading, check which files are selected, listed in the
+  tree and rendered. An excluded path can still appear in a full tree.
+- For rendering, trace `build_template_data` through `render_prompt`. Check
+  affected Markdown, XML, JSON and custom template output, including empty data.
+- For optional features, exercise both extraction and the default fallback on
+  the same fixture. Check actual output and ordering.
 
-Run the relevant test suite first for faster feedback. Replace `<domain>`
-and `<module>` with the test target and module names.
-
-```bash
-cargo test -p code2prompt_core --test <domain>
-cargo test -p code2prompt_core --test <domain> <module>::
-```
-
-During structural test refactors, verify that existing test cases,
-assertions, platform conditions, and feature coverage are preserved.
-Compare test inventories before and after restructuring.
-
-```bash
-cargo test -p code2prompt_core -- --list
-```
-
-Targeted tests complement the full verification suite.
-
-## Full verification
-
-```bash
-cargo test
-cargo clippy --all-targets --all-features
-```
-
-If `entity-map` runtime behavior changed, also run:
-
-```bash
-cargo test --all-features
-```
-
-Check that presentation logic did not leak into core, ordering stays deterministic,
-fallbacks and features still work, and changed behavior has a regression test when
-practical. Report failed checks explicitly.
+Run the shared Rust checks in `AGENTS.md` and verify affected adapters.

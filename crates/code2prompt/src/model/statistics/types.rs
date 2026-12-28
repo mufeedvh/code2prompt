@@ -6,15 +6,24 @@
 /// Different views available in the Statistics tab
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StatisticsView {
-    Overview,   // General statistics and summary
+    Overview, // General statistics and summary
+    Components,
     TokenMap,   // Token distribution by directory/file
     Extensions, // Token distribution by file extension
 }
 
 impl StatisticsView {
+    pub const ALL: [Self; 4] = [
+        Self::Overview,
+        Self::Components,
+        Self::TokenMap,
+        Self::Extensions,
+    ];
+
     pub fn next(&self) -> Self {
         match self {
-            StatisticsView::Overview => StatisticsView::TokenMap,
+            StatisticsView::Overview => StatisticsView::Components,
+            StatisticsView::Components => StatisticsView::TokenMap,
             StatisticsView::TokenMap => StatisticsView::Extensions,
             StatisticsView::Extensions => StatisticsView::Overview,
         }
@@ -23,7 +32,8 @@ impl StatisticsView {
     pub fn prev(&self) -> Self {
         match self {
             StatisticsView::Overview => StatisticsView::Extensions,
-            StatisticsView::TokenMap => StatisticsView::Overview,
+            StatisticsView::TokenMap => StatisticsView::Components,
+            StatisticsView::Components => StatisticsView::Overview,
             StatisticsView::Extensions => StatisticsView::TokenMap,
         }
     }
@@ -31,6 +41,7 @@ impl StatisticsView {
     pub fn as_str(&self) -> &'static str {
         match self {
             StatisticsView::Overview => "Overview",
+            StatisticsView::Components => "Components",
             StatisticsView::TokenMap => "Token Map",
             StatisticsView::Extensions => "Extensions",
         }

@@ -44,7 +44,7 @@ impl<'a> Widget for StatisticsOverviewWidget<'a> {
             Widget::render(placeholder_widget, layout[0], buf);
 
             // Instructions for when no analysis is available
-            let instructions = Paragraph::new("Enter: Go to Selection | Tab/Shift+Tab: Switch Tab")
+            let instructions = Paragraph::new("Enter: Generate | Tab/Shift+Tab: Switch Tab")
                 .block(Block::default().borders(Borders::ALL).title("Controls"))
                 .style(Style::default().fg(Color::Gray));
             Widget::render(instructions, layout[1], buf);
@@ -131,23 +131,23 @@ impl<'a> Widget for StatisticsOverviewWidget<'a> {
         if let Some(result) = &self.model.prompt_output.result {
             let token_count = result.token_count;
             stats_items.push(ListItem::new(format!(
-                "  • Estimated Tokens: {}",
+                "  • Output tokens: {}",
                 format_number(token_count, &self.model.session.config.token_format)
             )));
-            if let Some(avg_tokens) = token_count.checked_div(selected_count) {
+            if let Some(avg_tokens) = token_count.checked_div(total_files) {
                 stats_items.push(ListItem::new(format!(
-                    "  • Estimated Avg per File: {}",
+                    "  • Average per file: {}",
                     format_number(avg_tokens, &self.model.session.config.token_format)
                 )));
             }
         } else {
-            stats_items.push(ListItem::new("  • Estimated Tokens: Not calculated"));
+            stats_items.push(ListItem::new("  • Output tokens: Not calculated"));
         }
         stats_items.push(ListItem::new(""));
 
         // Configuration Summary
         stats_items.push(
-            ListItem::new("⚙️  Configuration").style(
+            ListItem::new("⚙️  Current settings").style(
                 Style::default()
                     .fg(Color::Yellow)
                     .add_modifier(Modifier::BOLD),
@@ -184,7 +184,10 @@ impl<'a> Widget for StatisticsOverviewWidget<'a> {
         );
         stats_items.push(ListItem::new(pattern_summary));
 
-        let stats_widget = List::new(stats_items)
+        let height = layout[0].height.saturating_sub(2) as usize;
+        let offset =
+            (self.model.statistics.scroll as usize).min(stats_items.len().saturating_sub(height));
+        let stats_widget = List::new(stats_items.into_iter().skip(offset))
             .block(Block::default().borders(Borders::ALL).title("📊 Overview"))
             .style(Style::default().fg(Color::White));
 
@@ -192,7 +195,7 @@ impl<'a> Widget for StatisticsOverviewWidget<'a> {
 
         // Instructions
         let instructions =
-            Paragraph::new("Enter: Run Analysis | ←→/hl: Switch View | Tab/Shift+Tab: Switch Tab")
+            Paragraph::new("Enter: Generate | ←→/hl: Switch View | Tab/Shift+Tab: Switch Tab")
                 .block(Block::default().borders(Borders::ALL).title("Controls"))
                 .style(Style::default().fg(Color::Gray));
         Widget::render(instructions, layout[1], buf);

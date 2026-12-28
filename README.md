@@ -77,6 +77,56 @@ code2prompt .
 code2prompt path/to/project --output-file prompt.txt
 ```
 
+### Explore calls and imports
+
+Build from this checkout with `cargo build --locked -p code2prompt --features entity-map`.
+Use the resulting binary to trace callers, inspect nearby functions or map file imports.
+
+```sh
+./target/debug/code2prompt graph calls . --entry main --depth 2
+./target/debug/code2prompt graph calls . --entry count_tokens --reverse --dfs --limit 50 --format json
+./target/debug/code2prompt graph imports . --entry src/main.rs -o imports.mmd
+```
+
+Omit `--entry` to export the complete graph. With an entry, traversal follows outgoing
+edges breadth-first by default. Use `--both` for both directions. Paths are relative to
+the input directory. Graphs use the usual selection filters and default to Mermaid on
+stdout. Static analysis can miss dynamic or ambiguous calls.
+
+### Compose a prompt in the terminal
+
+Run `code2prompt . --tui` in a project or a folder of notes. Use `Tab` or `1`–`4` to
+switch steps. Press the red initial of a view (with or without Shift) to open it,
+or cycle with `[` and `]`. Search and editing fields keep typed letters.
+
+| Step | Shortcuts |
+| --- | --- |
+| Selection | `f` Files, `i` Imports, `c` Calls (graphs require `entity-map`) |
+| Composition | `c` Components, `s` Settings, `t` Template |
+| Output | `c` Copy, `s` Save |
+| Analysis | `o` Overview, `c` Components, `t` Token Map, `e` Extensions. Use ←/→ or `h`/`l` to cycle and ↑/↓ or `k`/`j` to scroll. |
+
+1. **Selection** — Press Space to toggle files. With the `entity-map` build above,
+   open Imports or Calls, press `/` to search and Enter to focus a result. Use the
+   arrows to explore neighbors, Backspace to go back and `x` to switch between
+   a file and its functions. Space toggles the entire file.
+2. **Composition** — In Generated mode, toggle sections with Space. Settings controls
+   the tokenizer and output format. In Template, press `p` for the prompt library,
+   `e` to edit Handlebars, `v` for variables and `w` to save a template.
+   Press Esc to finish editing. Use `m` in Components or Template to switch
+   between Generated and your Custom draft.
+3. **Output** — Press Enter to generate, `c` to copy or `s` to save the prompt.
+4. **Analysis** — Inspect the last output's token count, estimated section costs
+   and the distribution of tokens across input files and extensions.
+
+Exploring a graph does not add it to the prompt. Enable it in Components and use
+`o` to choose Project (all eligible files), Selected (selected files) or Focus
+(the neighborhood of the entry chosen in Selection). For Focus, use `d` for
+direction, `w` for BFS or DFS, `+`/`-` for depth and `b` for the node limit.
+Use `f` in Components or `m` in Selection for Mermaid or JSON, `e` to export the graph alone and `y` to copy it.
+Custom templates can reference enabled graphs with `{{{import_graph}}}` and
+`{{{call_graph}}}`. Press `r` in a graph view to reindex after source changes.
+
 ## 🤖 Agent Skill
 
 Teach your coding agent to install and use code2prompt for repository navigation

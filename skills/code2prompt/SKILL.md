@@ -1,71 +1,35 @@
 ---
 name: code2prompt
-description: Explore codebases efficiently with code2prompt, using sem-backed entity maps and grouped source reads to reduce agent round trips. Use when understanding an unfamiliar repository, locating implementations, gathering context for changes or reviews, or installing code2prompt.
+description: Install or use code2prompt to explore a repository, locate implementations with entity maps, and gather source and tests for changes or reviews.
 ---
 
 # Code2Prompt
 
-Let code2prompt traverse, filter, parse, and assemble repository context locally.
-Use compact structural maps to choose relevant files, then read the implementation
-and its tests together. Prefer this over repeated `find`, `rg --files`, and
-individual file reads for broad exploration.
+Check `code2prompt --version` and `code2prompt --help` once per environment.
+Installing this skill adds instructions and a template. Install the CLI separately
+if needed. The Python SDK (`code2prompt-rs`) doesn't provide it.
 
-Choose the shortest useful workflow:
-
-- If the relevant paths are known, go directly to a grouped source read.
-- For an unfamiliar area, request one entity map, then use its paths and symbols
-  to select a grouped read. Reuse the map until relevant source files change.
-- For a small area, reading its source directly can be cheaper than mapping it.
-- If entity extraction is unavailable, use the directory map as a fallback.
-
-Adapt the scope to the task and context budget. Avoid scanning the whole repository
-again for each question or dumping all source before identifying the relevant area.
-
-## Install the CLI
-
-Check availability once per environment, not before every read:
-
-```sh
-code2prompt --version
-code2prompt --help
-```
-
-For the sem-backed entity map, use a CLI built with the optional `entity-map`
-feature. With Rust/Cargo available, build it from the code2prompt repository:
-
-```sh
-cargo install --git https://github.com/mufeedvh/code2prompt \
-  --locked --features entity-map code2prompt
-```
-
-For ordinary directory maps and source reads, a standard installation is enough:
-
-```sh
-# Choose one available package manager:
-cargo install code2prompt --locked
-brew install code2prompt
-```
-
-An existing CLI may list `--entity-map` in its help even when built without the
-feature; in that case extraction returns no entities. If building with the feature
-is unavailable or unnecessary for the task, continue with ordinary source reads.
-There is no separate `sem` executable or service to configure: code2prompt uses
-`sem-core` internally.
-
-Prebuilt binaries are available from the
-[GitHub releases](https://github.com/mufeedvh/code2prompt/releases).
-Installing this skill adds instructions; the CLI is installed separately.
-`pip install code2prompt-rs` installs the Python SDK, not the CLI.
+- Known paths or small area? [Read related files together](#read-related-files-together).
+- Unknown area? Map it once, then select implementations, callers and tests.
+  Reuse the map until relevant source changes.
+- For exact text matches or line ranges, use a search or file reader.
+  Code2Prompt selects whole files by path.
 
 ## Map an unfamiliar area
 
-Run from the repository you want to inspect. Replace the example paths and
-patterns below with its actual layout. Set `CODE2PROMPT_SKILL_DIR` to the absolute
-directory containing this installed `SKILL.md`; the bundled template is
-[assets/code-map.hbs](assets/code-map.hbs). It is a skill resource, not a file in
-the repository being analyzed.
+Run from the target repository. Adapt quoted globs to its layout. For a tree
+without source bodies, use the standard CLI.
 
-For a source area and its tests:
+```sh
+code2prompt . --full-directory-tree --exclude '**' --output-file - --quiet
+```
+
+A full tree includes excluded paths. Target a subdirectory to shrink it.
+Ignore rules still apply and hidden entries are skipped by default.
+
+For symbols, use a build with `entity-map`. Set `CODE2PROMPT_SKILL_DIR` to the
+absolute directory of this installed SKILL.md. The [bundled template](assets/code-map.hbs)
+lives there. The default template would also print source bodies.
 
 ```sh
 code2prompt . --include 'src/**' --include 'tests/**' \
@@ -74,76 +38,57 @@ code2prompt . --include 'src/**' --include 'tests/**' \
   --output-file - --quiet
 ```
 
-For an unknown layout, omit the includes and exclude generated/vendor paths, or
-get a directory map first. The template lists selected file paths and extracted
-entities: names, kinds, declaration snippets, parent names, and line ranges. It
-does not render full file contents; `--entity-map` with the default template does.
-Declaration snippets are the first line of an entity and can contain inline code;
-exclude generated/minified files to keep the map useful.
-Do not combine entity extraction with `--exclude '**'` or `--deselected`: files
-must be selected for code2prompt to parse them.
+- Extraction needs selected files. Avoid `--exclude '**'` and `--deselected`
+  here. Omit includes for unknown layouts and exclude generated or vendor files.
+- The map shows names, kinds, parents, line ranges and first lines. A first
+  line can contain inline code. Generic `chunk` entries show ranges only.
+- `(no extracted entities)` can mean unsupported input or a build without the
+  feature, even if help lists the flag. Check a known function or fall back to
+  the tree and read the files directly.
 
-`(no extracted entities)` means extraction returned nothing or the binary lacks
-the feature. Some files yield generic `chunk` entries instead of declarations;
-the template shows their ranges without content snippets. Neither case means the
-file is irrelevant. Read manifests, documentation, or other such files directly
-as needed. This map is not a dependency graph or semantic text search.
+## Trace callers and imports
 
-Fallback directory map, without file contents:
+If `code2prompt graph --help` is available and the build includes `entity-map`,
+start with a bounded query. Substitute a known function or relative file path.
 
 ```sh
-code2prompt . --full-directory-tree --exclude '**' --output-file - --quiet
+code2prompt graph calls . --entry count_tokens --reverse --limit 50 --format json --quiet
+code2prompt graph imports . --entry src/main.rs --depth 1 --format json --quiet
 ```
 
-The full tree keeps excluded paths visible while respecting ignore rules and
-skipping hidden entries by default. To reduce this tree, analyze a subdirectory;
-include/exclude patterns do not prune a full directory tree.
+Check `stats.truncated` before drawing conclusions. An empty caller list can reflect
+incomplete static resolution. Confirm important edges in the source.
 
-## Read the selected context together
-
-Load the relevant implementation and tests together with line numbers:
+## Read related files together
 
 ```sh
 code2prompt . --include 'src/auth/**' --include 'tests/auth/**' \
   --exclude '**/*.snap' --line-numbers --output-file - --quiet
 ```
 
-Read a small set of specific files when their paths are known:
+- Repeat `--include` or `--exclude` with paths or globs relative to the input
+  directory, e.g. `--include 'README.md' --include '**/*.rs'`. Narrow the scope
+  if truncated. Use `--hidden` or `--no-ignore` only for intended extra files.
+- `--output-file -` sends output to stdout even with clipboard defaults.
+  For large results write to a temporary file outside the input directory.
+  Add `--output-format json` for structured output. Avoid interactive `--tui`.
+- Omit `--quiet` to see the config source and token estimate on stderr.
+  Estimates can include selected source even when the map omits it.
+- The CLI looks for `.c2pconfig` in the working directory, then user config.
+  An explicit input directory overrides configured `path`. Any CLI include
+  or exclude replaces both configured pattern lists.
+
+## Install the CLI
+
+For directory trees and source reads choose `cargo install code2prompt --locked`,
+`brew install code2prompt` or a [release binary](https://github.com/mufeedvh/code2prompt/releases).
+
+For entity extraction build with Cargo. The CLI embeds sem-core and needs no
+separate service.
 
 ```sh
-code2prompt . --include 'README.md' --include 'src/auth/session.ts' \
-  --line-numbers --output-file - --quiet
+cargo install --git https://github.com/mufeedvh/code2prompt \
+  --locked --features entity-map code2prompt
 ```
-
-Use the map to collect the likely implementation, its callers or interfaces, and
-related tests in one request. Add another batch only when the returned source
-reveals a missing dependency or leaves a concrete question unresolved. Narrow the
-selection if output is too large or truncated.
-
-For an exact content match or a small line range within a very large file, use an
-appropriate text search or file-reading tool. code2prompt selects whole files by
-path; it does not offer a symbol-query or line-range CLI selector.
-
-## Useful controls
-
-- Quote glob patterns so the shell does not expand them. Patterns are relative to
-  the analyzed directory; repeat `--include` and `--exclude` for multiple patterns.
-  Use `**/*.rs` for a language or `src/**` for a subtree.
-- Use `--output-file -` to explicitly send the prompt to stdout, including when
-  configuration defaults to clipboard output. `--quiet` suppresses progress and
-  summary messages. Avoid `--tui` in automated agent workflows.
-- For structured output, add `--output-format json`. For a larger result, use
-  `--output-file` with a temporary file outside the analyzed directory, then read
-  that file. Omit `--quiet` to see the estimated token count on stderr.
-  The current estimate includes selected file contents even for a template that
-  omits their bodies; do not interpret it as the compact map's actual token size.
-- Hidden files require `--hidden`. Ignored files require `--no-ignore`; keep the
-  default ignore behavior for ordinary exploration and target any extra files
-  explicitly with include patterns.
-- If output differs from the requested scope, rerun without `--quiet` to see which
-  configuration was loaded. The CLI reads `.c2pconfig` from the working directory,
-  then falls back to the platform's user configuration directory. Supplying any
-  CLI include/exclude patterns replaces both configured pattern lists; a configured
-  `path` is used only when no positional directory is given.
 
 See the [CLI guide](https://code2prompt.dev/docs/how_to/cli/) for more options.

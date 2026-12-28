@@ -33,7 +33,7 @@ impl<'a> StatefulWidget for StatisticsByExtensionWidget<'a> {
             ])
             .split(area);
 
-        let title = "📁 By Extension";
+        let title = "File inputs · 📁 By Extension";
 
         if self.model.statistics.extension_stats.is_empty() {
             let placeholder_text = if self.model.prompt_output.result.is_some() {
@@ -51,25 +51,23 @@ impl<'a> StatefulWidget for StatisticsByExtensionWidget<'a> {
             Widget::render(placeholder_widget, layout[0], buf);
 
             // Instructions
-            let instructions = Paragraph::new(
-                "Enter: Run Analysis | ←→/hl: Switch View | Tab/Shift+Tab: Switch Tab",
-            )
-            .block(Block::default().borders(Borders::ALL).title("Controls"))
-            .style(Style::default().fg(Color::Gray));
+            let instructions =
+                Paragraph::new("Enter: Generate | ←→/hl: Switch View | Tab/Shift+Tab: Switch Tab")
+                    .block(Block::default().borders(Borders::ALL).title("Controls"))
+                    .style(Style::default().fg(Color::Gray));
             Widget::render(instructions, layout[1], buf);
             return;
         }
 
         let ext_vec = &self.model.statistics.extension_stats;
 
-        // Get total_tokens from the real RenderedPrompt for percentage calculations
-        let total_tokens = self
+        let total_tokens: usize = self
             .model
-            .prompt_output
-            .result
-            .as_ref()
-            .map(|r| r.token_count)
-            .unwrap_or(0);
+            .statistics
+            .extension_stats
+            .iter()
+            .map(|(_, tokens, _)| tokens)
+            .sum();
 
         // Calculate viewport for scrolling - read directly from Model
         let content_height = layout[0].height.saturating_sub(2).max(1) as usize;
@@ -219,7 +217,7 @@ impl<'a> StatefulWidget for StatisticsByExtensionWidget<'a> {
         Widget::render(extensions_widget, layout[0], buf);
 
         // Instructions
-        let instructions = Paragraph::new("Enter: Run Analysis | ←→/hl: Switch View | ↑↓/jk/PgUp/PgDn: Scroll | Tab/Shift+Tab: Switch Tab")
+        let instructions = Paragraph::new("Enter: Generate | ←→/hl: Switch View | ↑↓/jk/PgUp/PgDn: Scroll | Tab/Shift+Tab: Switch Tab")
             .block(Block::default().borders(Borders::ALL).title("Controls"))
             .style(Style::default().fg(Color::Gray));
         Widget::render(instructions, layout[1], buf);

@@ -1,26 +1,24 @@
 ---
 name: verify-cli
-description: Verify changes to the code2prompt CLI or TUI.
+description: Check code2prompt flags, configuration precedence, output routing and TUI behavior.
 metadata:
   internal: true
 ---
 
-# Verify CLI / TUI
+# Verify CLI and TUI
 
-Run from the repository root:
+Extend the relevant target in `crates/code2prompt/tests/` using `tests/common/`.
+Run `cargo test --locked -p code2prompt --test <target>` from the root.
 
-```bash
-cargo test
-cargo clippy --all-targets --all-features
-```
+- Check flag names and defaults with `cargo run --locked --quiet -- --help`.
+  Test behavior through the binary. Set its working directory as well as its
+  input path to a temporary fixture. Isolate user config too.
+- For config changes, cover omitted and explicit arguments. In `build_session`,
+  either CLI pattern list replaces **both** configured lists. TUI currently
+  passes no config source.
+- Assert prompt data on stdout, human diagnostics on stderr and file output
+  at the requested destination.
+  Check `--output-file -` with and without `--quiet`. Avoid the real clipboard.
+- For TUI changes, test model transitions and affected rendering or idle behavior.
 
-For changed flags, configuration, or output behavior, also run or add a representative
-integration test and compare the CLI with:
-
-```bash
-cargo run --quiet -- --help
-```
-
-Check CLI-over-config precedence, stdout versus stderr, quiet mode, and that TUI state
-stays in the model/session rather than widgets. Use temporary fixtures, not personal
-repositories. Report failed checks explicitly.
+Finish with the shared Rust checks in `AGENTS.md`.

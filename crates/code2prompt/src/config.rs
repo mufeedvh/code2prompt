@@ -6,7 +6,7 @@
 
 use anyhow::{Context, Result};
 use code2prompt_core::{
-    configuration::{Code2PromptConfig, resolve_max_file_size},
+    configuration::{Code2PromptConfig, Code2PromptConfigBuilder, resolve_max_file_size},
     session::Code2PromptSession,
     sort::FileSortMethod,
     template::{OutputFormat, extract_undefined_variables},
@@ -16,17 +16,15 @@ use inquire::Text;
 use log::error;
 use std::path::PathBuf;
 
-use crate::{args::Cli, config_loader::ConfigSource};
+use crate::{
+    args::{Cli, SelectionArgs},
+    config_loader::ConfigSource,
+};
 
-/// Unified session builder that merges configuration layering in one place
-/// - base: Some(&ConfigSource) to use loaded config as defaults; None to use CLI defaults
-/// - args: CLI arguments
-/// - tui_mode: whether running in TUI mode (enables token map by default)
-pub fn build_session(
+pub fn selection_config(
     base: Option<&ConfigSource>,
-    args: &Cli,
-    tui_mode: bool,
-) -> Result<Code2PromptSession> {
+    args: &SelectionArgs,
+) -> Code2PromptConfigBuilder {
     let mut configuration = Code2PromptConfig::builder();
 
     let cfg = base.map(|b| &b.config);
@@ -39,25 +37,41 @@ pub fn build_session(
         .unwrap_or_else(|| PathBuf::from("."));
     configuration.path(path);
 
-    // Include/Exclude patterns:
-    // If CLI provides any patterns, they override config patterns completely (to avoid conflicts)
-    let use_cli_patterns = !args.include.is_empty() || !args.exclude.is_empty();
-    let (include_patterns, exclude_patterns) = if use_cli_patterns {
-        (
+    let (include, exclude) = match cfg {
+        Some(c) if args.include.is_empty() && args.exclude.is_empty() => {
+            (c.include_patterns.clone(), c.exclude_patterns.clone())
+        }
+        _ => (
             expand_comma_separated_patterns(&args.include),
             expand_comma_separated_patterns(&args.exclude),
-        )
-    } else if let Some(c) = cfg {
-        (c.include_patterns.clone(), c.exclude_patterns.clone())
-    } else {
-        (
-            expand_comma_separated_patterns(&args.include),
-            expand_comma_separated_patterns(&args.exclude),
-        )
+        ),
     };
+
+    let diff_branches = parse_branch_argument(&args.git_diff_branch)
+        .or_else(|| cfg.and_then(|c| parse_branch_argument(&c.diff_branches)));
+
     configuration
-        .include_patterns(include_patterns)
-        .exclude_patterns(exclude_patterns);
+        .include_patterns(include)
+        .exclude_patterns(exclude)
+        .diff_branches(diff_branches)
+        .no_ignore(args.no_ignore)
+        .hidden(args.hidden)
+        .follow_symlinks(args.follow_symlinks)
+        .deselected(args.deselected || cfg.is_some_and(|c| c.deselected));
+    configuration
+}
+
+/// Unified session builder that merges configuration layering in one place
+/// - base: Some(&ConfigSource) to use loaded config as defaults; None to use CLI defaults
+/// - args: CLI arguments
+/// - tui_mode: whether running in TUI mode (enables token map by default)
+pub fn build_session(
+    base: Option<&ConfigSource>,
+    args: &Cli,
+    tui_mode: bool,
+) -> Result<Code2PromptSession> {
+    let mut configuration = selection_config(base, &args.selection);
+    let cfg = base.map(|b| &b.config);
 
     // Display options: CLI overrides config (logical-or semantics for booleans)
     let cfg_line_numbers = cfg.map(|c| c.line_numbers).unwrap_or(false);
@@ -133,49 +147,22 @@ pub fn build_session(
         .template_name(template_name);
 
     // Git options: CLI overrides config
-    let diff_branches = parse_branch_argument(&args.git_diff_branch).or_else(|| {
-        cfg.and_then(|c| {
-            c.diff_branches.as_ref().and_then(|branches| {
-                if branches.len() == 2 {
-                    Some((branches[0].clone(), branches[1].clone()))
-                } else {
-                    None
-                }
-            })
-        })
-    });
-
-    let log_branches = parse_branch_argument(&args.git_log_branch).or_else(|| {
-        cfg.and_then(|c| {
-            c.log_branches.as_ref().and_then(|branches| {
-                if branches.len() == 2 {
-                    Some((branches[0].clone(), branches[1].clone()))
-                } else {
-                    None
-                }
-            })
-        })
-    });
+    let log_branches = parse_branch_argument(&args.git_log_branch)
+        .or_else(|| cfg.and_then(|c| parse_branch_argument(&c.log_branches)));
 
     let cfg_diff_enabled = cfg.map(|c| c.diff_enabled).unwrap_or(false);
     let cfg_token_map_enabled = cfg.map(|c| c.token_map_enabled).unwrap_or(false);
-    let cfg_deselected = cfg.map(|c| c.deselected).unwrap_or(false);
 
     let max_file_size =
         resolve_max_file_size(args.max_file_size.or_else(|| cfg.and_then(|c| c.max_file_size)));
 
     configuration
         .diff_enabled(args.diff || cfg_diff_enabled)
-        .diff_branches(diff_branches)
         .log_branches(log_branches)
-        .no_ignore(args.no_ignore)
-        .hidden(args.hidden)
         .no_codeblock(args.no_codeblock)
         .entity_map(args.entity_map)
         .compress(args.compress)
-        .follow_symlinks(args.follow_symlinks)
         .token_map_enabled(args.token_map || cfg_token_map_enabled || tui_mode)
-        .deselected(args.deselected || cfg_deselected)
         .max_file_size(max_file_size);
 
     // User variables and processor settings have no CLI flags, so they come from config

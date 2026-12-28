@@ -4,16 +4,14 @@ mod args;
 mod clipboard;
 mod config;
 mod config_loader;
-mod token_map;
+mod graph;
 mod tui;
-mod widgets;
 
-use crate::token_map::display_token_map;
 use crate::utils::format_number;
 use anyhow::{Context, Result};
 use args::Cli;
 use clap::Parser;
-use code2prompt::{model, utils};
+use code2prompt::{display_token_map, model, utils};
 use code2prompt_core::analysis::TokenMapOptions;
 use code2prompt_core::configuration::{DEFAULT_MAX_FILE_SIZE, OutputDestination};
 use code2prompt_core::session::{Code2PromptSession, RenderedPrompt};
@@ -30,6 +28,9 @@ async fn main() -> Result<()> {
     info!("Args: {:?}", std::env::args().collect::<Vec<_>>());
 
     let args: Cli = Cli::parse();
+    if let Some(args::Command::Graph(graph)) = args.command {
+        return graph::run(graph);
+    }
 
     // ~~~ Clipboard Daemon ~~~
     #[cfg(target_os = "linux")]

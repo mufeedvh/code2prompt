@@ -261,10 +261,16 @@ impl Code2PromptSession {
         self
     }
 
-    /// Loads the codebase data (source tree and file list) into the session.
-    pub fn load_codebase(&mut self) -> Result<()> {
-        self.config.validate_features()?;
+    /// Analyze the current selection without rendering a prompt or counting tokens.
+    /// Rebuild after changing the selection or editing source files.
+    #[cfg(feature = "entity-map")]
+    pub fn analyze_graph(&mut self) -> Result<crate::graph::SemanticGraph> {
+        self.refresh_diff_files();
+        let files = crate::path::graph_paths(&self.config, &mut self.selection_engine)?;
+        crate::graph::SemanticGraph::build(&self.config.path, &files)
+    }
 
+    fn refresh_diff_files(&mut self) {
         // When comparing two branches, restrict both the source tree and the
         // file content to only the files that actually changed, mirroring
         // how `--include` filters both the tree and content. If the diff
@@ -280,7 +286,13 @@ impl Code2PromptSession {
                 ),
             }
         }
+    }
 
+    /// Loads the codebase data (source tree and file list) into the session.
+    pub fn load_codebase(&mut self) -> Result<()> {
+        self.config.validate_features()?;
+
+        self.refresh_diff_files();
         let (tree, files, stats) =
             traverse_directory_with_stats(&self.config, Some(&mut self.selection_engine))
                 .with_context(|| "Failed to traverse directory")?;
