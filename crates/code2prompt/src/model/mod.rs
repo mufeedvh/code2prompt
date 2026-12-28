@@ -255,156 +255,149 @@ impl Model {
     }
 
     pub fn update(&self, message: Message) -> (Self, Cmd) {
-        let mut new_model = self.clone();
+        let mut next = self.clone();
+        let cmd = next.apply(message);
+        (next, cmd)
+    }
 
+    /// Apply one event in place so navigation does not clone the project tree.
+    pub fn apply(&mut self, message: Message) -> Cmd {
         match message {
             Message::MoveComponent(delta) => {
-                new_model.composition.cursor = new_model
+                self.composition.cursor = self
                     .composition
                     .cursor
                     .saturating_add_signed(delta)
                     .min(Component::ALL.len() - 1);
-                (new_model, Cmd::None)
+                Cmd::None
             }
             Message::ToggleComponent => {
-                new_model.toggle_component();
-                (new_model, Cmd::None)
+                self.toggle_component();
+                Cmd::None
             }
             Message::ToggleMode => {
-                new_model.toggle_mode();
-                (new_model, Cmd::None)
+                self.toggle_mode();
+                Cmd::None
             }
             #[cfg(feature = "entity-map")]
-            Message::Graph(action) => {
-                let cmd = new_model.graph_action(action);
-                (new_model, cmd)
-            }
+            Message::Graph(action) => self.graph_action(action),
             #[cfg(feature = "entity-map")]
             Message::GraphReady(revision, result) => {
-                if revision == new_model.explorer.revision {
-                    new_model.explorer.loading = false;
+                if revision == self.explorer.revision {
+                    self.explorer.loading = false;
                     match result {
                         Ok(snapshot) => {
                             for (browser, nodes) in
-                                new_model.explorer.browsers.iter_mut().zip(&snapshot.nodes)
+                                self.explorer.browsers.iter_mut().zip(&snapshot.nodes)
                             {
                                 browser.search(nodes, String::new());
                             }
-                            new_model.status_message = format!(
+                            self.status_message = format!(
                                 "{} files · {} functions",
                                 snapshot.nodes[0].len(),
                                 snapshot.nodes[1].len()
                             );
-                            new_model.explorer.snapshot = Some(snapshot);
+                            self.explorer.snapshot = Some(snapshot);
                         }
                         Err(error) => {
-                            new_model.status_message = error.clone();
-                            new_model.explorer.error = Some(error);
+                            self.status_message = error.clone();
+                            self.explorer.error = Some(error);
                         }
                     }
                 }
-                (new_model, Cmd::None)
+                Cmd::None
             }
             #[cfg(feature = "entity-map")]
-            Message::GraphExport(result) => {
-                let cmd = match result {
-                    Ok((Some(filename), content)) => Cmd::SaveToFile { filename, content },
-                    Ok((None, content)) => Cmd::CopyToClipboard(content),
-                    Err(error) => {
-                        new_model.status_message = error;
-                        Cmd::None
-                    }
-                };
-                (new_model, cmd)
-            }
+            Message::GraphExport(result) => match result {
+                Ok((Some(filename), content)) => Cmd::SaveToFile { filename, content },
+                Ok((None, content)) => Cmd::CopyToClipboard(content),
+                Err(error) => {
+                    self.status_message = error;
+                    Cmd::None
+                }
+            },
             Message::Quit => {
-                new_model.should_quit = true;
-                new_model.status_message = "Goodbye!".to_string();
-                (new_model, Cmd::None)
+                self.should_quit = true;
+                self.status_message = "Goodbye!".to_string();
+                Cmd::None
             }
 
             Message::SwitchTab(tab) => {
-                new_model.current_tab = tab;
-                new_model.pages[tab.step()] = tab;
-                new_model.status_message.clear();
+                self.current_tab = tab;
+                self.pages[tab.step()] = tab;
+                self.status_message.clear();
                 #[cfg(feature = "entity-map")]
                 if matches!(tab, Tab::Imports | Tab::Calls) {
-                    let cmd = new_model.ensure_graph();
-                    return (new_model, cmd);
+                    return self.ensure_graph();
                 }
-                (new_model, Cmd::None)
+                Cmd::None
             }
 
             Message::RefreshFileTree => {
                 #[cfg(feature = "entity-map")]
-                new_model.invalidate_graph();
-                new_model.status_message = "Refreshing file tree...".to_string();
-                (new_model, Cmd::RefreshFileTree)
+                self.invalidate_graph();
+                self.status_message = "Refreshing file tree...".to_string();
+                Cmd::RefreshFileTree
             }
 
             Message::UpdateSearchQuery(query) => {
-                new_model.search_query = query;
-                new_model.tree_cursor = 0; // Reset cursor when search changes
-                new_model.file_tree_scroll = 0; // Reset scroll when search changes
-                (new_model, Cmd::None)
+                self.search_query = query;
+                self.tree_cursor = 0; // Reset cursor when search changes
+                self.file_tree_scroll = 0; // Reset scroll when search changes
+                Cmd::None
             }
 
             Message::EnterSearchMode => {
-                new_model.file_tree_input_mode = FileTreeInputMode::Search;
-                new_model.status_message = "Search mode - Type to search, Esc to exit".to_string();
-                (new_model, Cmd::None)
+                self.file_tree_input_mode = FileTreeInputMode::Search;
+                self.status_message = "Search mode - Type to search, Esc to exit".to_string();
+                Cmd::None
             }
 
             Message::ExitSearchMode => {
-                new_model.file_tree_input_mode = FileTreeInputMode::Normal;
-                new_model.status_message = "Exited search mode".to_string();
-                (new_model, Cmd::None)
+                self.file_tree_input_mode = FileTreeInputMode::Normal;
+                self.status_message = "Exited search mode".to_string();
+                Cmd::None
             }
 
             Message::MoveTreeCursor(delta) => {
                 let visible_nodes = crate::utils::get_visible_nodes(
-                    &new_model.file_tree_nodes,
-                    &new_model.search_query,
-                    &mut new_model.session,
+                    &self.file_tree_nodes,
+                    &self.search_query,
+                    &mut self.session,
                 );
                 let visible_count = visible_nodes.len();
 
                 if visible_count > 0 {
                     let new_cursor = if delta > 0 {
-                        (new_model.tree_cursor + delta as usize).min(visible_count - 1)
+                        (self.tree_cursor + delta as usize).min(visible_count - 1)
                     } else {
-                        new_model.tree_cursor.saturating_sub((-delta) as usize)
+                        self.tree_cursor.saturating_sub((-delta) as usize)
                     };
-                    new_model.tree_cursor = new_cursor;
+                    self.tree_cursor = new_cursor;
                 }
-                (new_model, Cmd::None)
+                Cmd::None
             }
 
             Message::MoveSettingsCursor(delta) => {
-                let settings_count = new_model
-                    .settings
-                    .get_settings_items(&new_model.session)
-                    .len();
+                let settings_count = self.settings.get_settings_items(&self.session).len();
                 if settings_count > 0 {
                     let new_cursor = if delta > 0 {
-                        (new_model.settings.settings_cursor + delta as usize)
-                            .min(settings_count - 1)
+                        (self.settings.settings_cursor + delta as usize).min(settings_count - 1)
                     } else {
-                        new_model
-                            .settings
+                        self.settings
                             .settings_cursor
                             .saturating_sub((-delta) as usize)
                     };
-                    new_model.settings.settings_cursor = new_cursor;
+                    self.settings.settings_cursor = new_cursor;
                 }
-                (new_model, Cmd::None)
+                Cmd::None
             }
 
             Message::ToggleFileSelection(index) => {
                 let visible_nodes = crate::utils::get_visible_nodes(
-                    &new_model.file_tree_nodes,
-                    &new_model.search_query,
-                    &mut new_model.session,
+                    &self.file_tree_nodes,
+                    &self.search_query,
+                    &mut self.session,
                 );
 
                 if let Some(display_node) = visible_nodes.get(index) {
@@ -415,27 +408,27 @@ impl Model {
 
                     // Convert to relative path for session
                     let relative_path =
-                        if let Ok(rel) = node_path.strip_prefix(&new_model.session.config.path) {
+                        if let Ok(rel) = node_path.strip_prefix(&self.session.config.path) {
                             rel.to_path_buf()
                         } else {
                             node_path.clone()
                         };
 
                     // Update session selection state (single source of truth)
-                    new_model.session.toggle_file_selection(relative_path);
+                    self.session.toggle_file_selection(relative_path);
 
                     let action = if current { "Deselected" } else { "Selected" };
                     let extra = if is_directory { " (and contents)" } else { "" };
-                    new_model.status_message = format!("{} {}{}", action, name, extra);
+                    self.status_message = format!("{} {}{}", action, name, extra);
                 }
-                (new_model, Cmd::None)
+                Cmd::None
             }
 
             Message::ExpandDirectory(index) => {
                 let visible_nodes = crate::utils::get_visible_nodes(
-                    &new_model.file_tree_nodes,
-                    &new_model.search_query,
-                    &mut new_model.session,
+                    &self.file_tree_nodes,
+                    &self.search_query,
+                    &mut self.session,
                 );
 
                 if let Some(display_node) = visible_nodes.get(index)
@@ -446,32 +439,32 @@ impl Model {
 
                     // Ensure the path exists in the tree first
                     if let Err(e) = crate::utils::ensure_path_exists_in_tree(
-                        &mut new_model.file_tree_nodes,
+                        &mut self.file_tree_nodes,
                         &node_path,
-                        &mut new_model.session,
+                        &mut self.session,
                     ) {
-                        new_model.status_message =
+                        self.status_message =
                             format!("Failed to ensure path exists for {}: {}", name, e);
-                        return (new_model, Cmd::None);
+                        return Cmd::None;
                     }
 
                     // Find and expand the node in the tree
                     let mut found = false;
-                    for root_node in &mut new_model.file_tree_nodes {
+                    for root_node in &mut self.file_tree_nodes {
                         if let Some(node) = root_node.find_node_mut(&node_path) {
                             if !node.is_expanded {
                                 node.is_expanded = true;
                                 // Load children if not already loaded
                                 if !node.children_loaded
-                                    && let Err(e) = node.load_children(&mut new_model.session)
+                                    && let Err(e) = node.load_children(&mut self.session)
                                 {
-                                    new_model.status_message =
+                                    self.status_message =
                                         format!("Failed to load children for {}: {}", name, e);
-                                    return (new_model, Cmd::None);
+                                    return Cmd::None;
                                 }
-                                new_model.status_message = format!("Expanded {}", name);
+                                self.status_message = format!("Expanded {}", name);
                             } else {
-                                new_model.status_message = format!("{} is already expanded", name);
+                                self.status_message = format!("{} is already expanded", name);
                             }
                             found = true;
                             break;
@@ -479,17 +472,17 @@ impl Model {
                     }
 
                     if !found {
-                        new_model.status_message = format!("Could not find directory {}", name);
+                        self.status_message = format!("Could not find directory {}", name);
                     }
                 }
-                (new_model, Cmd::None)
+                Cmd::None
             }
 
             Message::CollapseDirectory(index) => {
                 let visible_nodes = crate::utils::get_visible_nodes(
-                    &new_model.file_tree_nodes,
-                    &new_model.search_query,
-                    &mut new_model.session,
+                    &self.file_tree_nodes,
+                    &self.search_query,
+                    &mut self.session,
                 );
 
                 if let Some(display_node) = visible_nodes.get(index)
@@ -500,290 +493,276 @@ impl Model {
 
                     // Find and collapse the node in the tree
                     let mut found = false;
-                    for root_node in &mut new_model.file_tree_nodes {
+                    for root_node in &mut self.file_tree_nodes {
                         if let Some(node) = root_node.find_node_mut(&node_path)
                             && node.is_expanded
                         {
                             node.is_expanded = false;
-                            new_model.status_message = format!("Collapsed {}", name);
+                            self.status_message = format!("Collapsed {}", name);
                             found = true;
                             break;
                         }
                     }
 
                     if !found {
-                        new_model.status_message = format!("Could not find directory {}", name);
+                        self.status_message = format!("Could not find directory {}", name);
                     }
                 }
-                (new_model, Cmd::None)
+                Cmd::None
             }
 
             Message::ToggleSetting(index) | Message::CycleSetting(index) => {
-                let items = new_model.settings.get_settings_items(&new_model.session);
+                let items = self.settings.get_settings_items(&self.session);
                 let Some(item) = items.get(index) else {
-                    new_model.status_message = format!("Invalid setting index: {index}");
-                    return (new_model, Cmd::None);
+                    self.status_message = format!("Invalid setting index: {index}");
+                    return Cmd::None;
                 };
                 let action = if matches!(message, Message::ToggleSetting(_)) {
                     SettingAction::Toggle
                 } else {
                     SettingAction::Cycle
                 };
-                let name = new_model.settings.update_setting_by_key(
-                    &mut new_model.session,
-                    item.key,
-                    action,
-                );
-                new_model.sync_managed();
-                new_model.status_message = format!("Updated {name}");
+                let name = self
+                    .settings
+                    .update_setting_by_key(&mut self.session, item.key, action);
+                if item.key == SettingKey::OutputFormat {
+                    self.sync_managed();
+                }
+                self.status_message = format!("Updated {name}");
                 if matches!(
                     item.key,
                     SettingKey::HiddenFiles | SettingKey::NoIgnore | SettingKey::FollowSymlinks
                 ) {
                     #[cfg(feature = "entity-map")]
-                    new_model.invalidate_graph();
-                    return (new_model, Cmd::RefreshFileTree);
+                    self.invalidate_graph();
+                    return Cmd::RefreshFileTree;
                 }
-                (new_model, Cmd::None)
+                Cmd::None
             }
 
             Message::RunAnalysis => {
-                if !new_model.prompt_output.analysis_in_progress {
-                    new_model.prompt_output.result = None;
-                    new_model.statistics.components.clear();
-                    new_model.statistics.token_map_entries.clear();
-                    new_model.statistics.extension_stats.clear();
-                    new_model.prompt_output.analysis_in_progress = true;
-                    new_model.prompt_output.analysis_error = None;
-                    new_model.status_message = "Running analysis...".to_string();
-                    new_model.current_tab = Tab::PromptOutput; // Switch to output tab
+                if !self.prompt_output.analysis_in_progress {
+                    self.prompt_output.result = None;
+                    self.statistics.components.clear();
+                    self.statistics.token_map_entries.clear();
+                    self.statistics.extension_stats.clear();
+                    self.prompt_output.analysis_in_progress = true;
+                    self.prompt_output.analysis_error = None;
+                    self.status_message = "Running analysis...".to_string();
+                    self.current_tab = Tab::PromptOutput; // Switch to output tab
 
-                    let cmd = Cmd::RunAnalysis {
-                        template_content: if new_model.template.uses_automatic_template {
-                            new_model.composition.managed(&new_model.session)
+                    Cmd::RunAnalysis {
+                        template_content: if self.template.uses_automatic_template {
+                            self.composition.managed(&self.session)
                         } else {
-                            new_model.template.get_template_content().to_string()
+                            self.template.get_template_content().to_string()
                         },
-                        user_variables: new_model.template.variables.user_variables.clone(),
-                    };
-                    (new_model, cmd)
+                        user_variables: self.template.variables.user_variables.clone(),
+                    }
                 } else {
-                    new_model.status_message = "Analysis already in progress...".to_string();
-                    (new_model, Cmd::None)
+                    self.status_message = "Analysis already in progress...".to_string();
+                    Cmd::None
                 }
             }
 
             Message::AnalysisComplete(results) => {
-                new_model.prompt_output.analysis_in_progress = false;
-                new_model.statistics.components = results.components;
-                new_model.statistics.extension_stats = results.extension_stats;
-                new_model.statistics.token_map_entries = results.token_map_entries;
+                self.prompt_output.analysis_in_progress = false;
+                self.statistics.components = results.components;
+                self.statistics.extension_stats = results.extension_stats;
+                self.statistics.token_map_entries = results.token_map_entries;
                 // Reset output scroll so the new content starts at the top.
-                new_model.prompt_output.output_scroll = 0;
+                self.prompt_output.output_scroll = 0;
 
                 let tokens = results.rendered.token_count;
                 let file_count = results.rendered.files.len();
-                new_model.prompt_output.format = Some(results.format);
-                new_model.prompt_output.result = Some(results.rendered.into());
-                new_model.status_message =
+                self.prompt_output.format = Some(results.format);
+                self.prompt_output.result = Some(results.rendered.into());
+                self.status_message =
                     format!("Analysis complete! {} tokens, {} files", tokens, file_count);
-                (new_model, Cmd::None)
+                Cmd::None
             }
 
             Message::AnalysisError(error) => {
-                new_model.prompt_output.analysis_in_progress = false;
-                new_model.prompt_output.analysis_error = Some(error.clone());
-                new_model.status_message = format!("Analysis failed: {}", error);
-                (new_model, Cmd::None)
+                self.prompt_output.analysis_in_progress = false;
+                self.prompt_output.analysis_error = Some(error.clone());
+                self.status_message = format!("Analysis failed: {}", error);
+                Cmd::None
             }
 
             Message::CopyToClipboard => {
-                if let Some(result) = &new_model.prompt_output.result {
-                    let cmd = Cmd::CopyToClipboard(result.prompt.clone());
-                    (new_model, cmd)
+                if let Some(result) = &self.prompt_output.result {
+                    Cmd::CopyToClipboard(result.prompt.clone())
                 } else {
-                    new_model.status_message = "No prompt to copy".to_string();
-                    (new_model, Cmd::None)
+                    self.status_message = "No prompt to copy".to_string();
+                    Cmd::None
                 }
             }
 
             Message::SaveToFile(filename) => {
-                if let Some(result) = &new_model.prompt_output.result {
-                    let cmd = Cmd::SaveToFile {
+                if let Some(result) = &self.prompt_output.result {
+                    Cmd::SaveToFile {
                         filename,
                         content: result.prompt.clone(),
-                    };
-                    (new_model, cmd)
+                    }
                 } else {
-                    new_model.status_message = "No prompt to save".to_string();
-                    (new_model, Cmd::None)
+                    self.status_message = "No prompt to save".to_string();
+                    Cmd::None
                 }
             }
 
             Message::ScrollOutput(delta) => {
                 // Apply delta only; widgets will clamp based on actual viewport.
                 let new_scroll = if delta < 0 {
-                    new_model
-                        .prompt_output
+                    self.prompt_output
                         .output_scroll
                         .saturating_sub((-delta) as u16)
                 } else {
-                    new_model
-                        .prompt_output
+                    self.prompt_output
                         .output_scroll
                         .saturating_add(delta as u16)
                 };
-                new_model.prompt_output.output_scroll = new_scroll;
-                (new_model, Cmd::None)
+                self.prompt_output.output_scroll = new_scroll;
+                Cmd::None
             }
 
             Message::ShowStatisticsView(view) => {
-                new_model.statistics.view = view;
-                new_model.statistics.scroll = 0;
-                new_model.status_message =
-                    format!("Switched to {} view", new_model.statistics.view.as_str());
-                (new_model, Cmd::None)
+                self.statistics.view = view;
+                self.statistics.scroll = 0;
+                self.status_message = format!("Switched to {} view", self.statistics.view.as_str());
+                Cmd::None
             }
 
             Message::ScrollStatistics(delta) => {
                 let new_scroll = if delta < 0 {
-                    new_model.statistics.scroll.saturating_sub((-delta) as u16)
+                    self.statistics.scroll.saturating_sub((-delta) as u16)
                 } else {
-                    new_model.statistics.scroll.saturating_add(delta as u16)
+                    self.statistics.scroll.saturating_add(delta as u16)
                 };
-                new_model.statistics.scroll = new_scroll;
-                (new_model, Cmd::None)
+                self.statistics.scroll = new_scroll;
+                Cmd::None
             }
 
             Message::SaveTemplate(filename) => {
-                let content = new_model.template.get_template_content().to_string();
-                let cmd = Cmd::SaveTemplate {
-                    filename: filename.clone(),
-                    content,
-                };
-                new_model.status_message = "Saving template...".to_string();
-                (new_model, cmd)
+                let content = self.template.get_template_content().to_string();
+                self.status_message = "Saving template...".to_string();
+                Cmd::SaveTemplate { filename, content }
             }
 
             Message::ReloadTemplate => {
-                if !new_model.template.uses_automatic_template {
-                    new_model.toggle_mode();
+                if !self.template.uses_automatic_template {
+                    self.toggle_mode();
                 } else {
-                    new_model.sync_managed();
+                    self.sync_managed();
                 }
-                new_model.status_message = "Reloaded template".to_string();
-                (new_model, Cmd::None)
+                self.status_message = "Reloaded template".to_string();
+                Cmd::None
             }
 
             Message::LoadTemplate => {
-                let result = new_model.template.load_selected_template();
+                let result = self.template.load_selected_template();
                 match result {
                     Ok(template_name) => {
-                        new_model.template.sync_variables_with_template();
-                        new_model.template.set_focus(TemplateFocus::Editor);
-                        new_model.status_message = format!("Loaded template: {}", template_name);
+                        self.template.sync_variables_with_template();
+                        self.template.set_focus(TemplateFocus::Editor);
+                        self.status_message = format!("Loaded template: {}", template_name);
                     }
                     Err(e) => {
-                        new_model.status_message = format!("Failed to load template: {}", e);
+                        self.status_message = format!("Failed to load template: {}", e);
                     }
                 }
-                (new_model, Cmd::None)
+                Cmd::None
             }
 
             Message::RefreshTemplates => {
-                new_model.template.picker.refresh();
-                new_model.status_message = "Templates refreshed".to_string();
-                (new_model, Cmd::None)
+                self.template.picker.refresh();
+                self.status_message = "Templates refreshed".to_string();
+                Cmd::None
             }
 
             Message::SetTemplateFocus(focus, mode) => {
-                if mode == FocusMode::EditingTemplate && new_model.template.uses_automatic_template
-                {
-                    new_model.toggle_mode();
+                if mode == FocusMode::EditingTemplate && self.template.uses_automatic_template {
+                    self.toggle_mode();
                 }
-                new_model.template.set_focus(focus);
-                new_model.template.set_focus_mode(mode);
+                self.template.set_focus(focus);
+                self.template.set_focus_mode(mode);
                 if mode == crate::model::template::FocusMode::EditingVariable {
-                    new_model
-                        .template
-                        .variables
-                        .move_to_first_missing_variable();
+                    self.template.variables.move_to_first_missing_variable();
                 }
-                new_model.status_message = format!("Template focus: {:?} ({:?})", focus, mode);
-                (new_model, Cmd::None)
+                self.status_message = format!("Template focus: {:?} ({:?})", focus, mode);
+                Cmd::None
             }
 
             Message::SetTemplateFocusMode(mode) => {
-                new_model.template.set_focus_mode(mode);
-                new_model.status_message = format!("Template mode: {:?}", mode);
-                (new_model, Cmd::None)
+                self.template.set_focus_mode(mode);
+                self.status_message = format!("Template mode: {:?}", mode);
+                Cmd::None
             }
 
             Message::TemplateEditorInput(key) => {
-                let content_changed = new_model.template.editor.editor.input(key);
-                new_model.template.editor.sync_content_from_textarea();
-                new_model.template.editor.validate_template();
-                new_model.template.sync_variables_with_template();
+                let content_changed = self.template.editor.editor.input(key);
+                self.template.editor.sync_content_from_textarea();
+                self.template.editor.validate_template();
+                self.template.sync_variables_with_template();
                 if content_changed {
-                    new_model.template.uses_automatic_template = false;
+                    self.template.uses_automatic_template = false;
                 }
-                (new_model, Cmd::None)
+                Cmd::None
             }
 
             Message::TemplatePickerMove(delta) => {
                 if delta > 0 {
-                    new_model.template.picker.move_cursor_down();
+                    self.template.picker.move_cursor_down();
                 } else {
-                    new_model.template.picker.move_cursor_up();
+                    self.template.picker.move_cursor_up();
                 }
-                (new_model, Cmd::None)
+                Cmd::None
             }
 
             Message::VariableStartEditing(var_name) => {
-                new_model.template.variables.editing_variable = Some(var_name.clone());
-                new_model.template.variables.show_variable_input = true;
-                new_model.template.variables.variable_input_content.clear();
-                new_model.status_message = format!("Editing variable: {}", var_name);
-                (new_model, Cmd::None)
+                self.template.variables.editing_variable = Some(var_name.clone());
+                self.template.variables.show_variable_input = true;
+                self.template.variables.variable_input_content.clear();
+                self.status_message = format!("Editing variable: {}", var_name);
+                Cmd::None
             }
 
             Message::VariableInputChar(c) => {
-                new_model.template.variables.add_char_to_input(c);
-                (new_model, Cmd::None)
+                self.template.variables.add_char_to_input(c);
+                Cmd::None
             }
 
             Message::VariableInputBackspace => {
-                new_model.template.variables.remove_char_from_input();
-                (new_model, Cmd::None)
+                self.template.variables.remove_char_from_input();
+                Cmd::None
             }
 
             Message::VariableInputEnter => {
-                if let Some((var_name, value)) = new_model.template.variables.finish_editing() {
-                    new_model.status_message = format!("Set {} = {}", var_name, value);
-                    new_model.template.sync_variables_with_template();
+                if let Some((var_name, value)) = self.template.variables.finish_editing() {
+                    self.status_message = format!("Set {} = {}", var_name, value);
+                    self.template.sync_variables_with_template();
                 }
-                (new_model, Cmd::None)
+                Cmd::None
             }
 
             Message::VariableInputCancel => {
-                new_model.template.variables.cancel_editing();
-                new_model.status_message = "Cancelled variable editing".to_string();
-                (new_model, Cmd::None)
+                self.template.variables.cancel_editing();
+                self.status_message = "Cancelled variable editing".to_string();
+                Cmd::None
             }
 
             Message::VariableNavigateUp => {
-                if new_model.template.variables.cursor > 0 {
-                    new_model.template.variables.cursor -= 1;
+                if self.template.variables.cursor > 0 {
+                    self.template.variables.cursor -= 1;
                 }
-                (new_model, Cmd::None)
+                Cmd::None
             }
 
             Message::VariableNavigateDown => {
-                let variables = new_model.template.get_organized_variables();
-                if new_model.template.variables.cursor < variables.len().saturating_sub(1) {
-                    new_model.template.variables.cursor += 1;
+                let variables = self.template.get_organized_variables();
+                if self.template.variables.cursor < variables.len().saturating_sub(1) {
+                    self.template.variables.cursor += 1;
                 }
-                (new_model, Cmd::None)
+                Cmd::None
             }
         }
     }

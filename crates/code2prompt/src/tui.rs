@@ -14,21 +14,16 @@ use crossterm::{
 use ratatui::{
     crossterm::event::{KeyCode, KeyEvent, KeyModifiers},
     prelude::*,
-    widgets::*,
 };
 use std::io::{Stdout, stdout};
 use tokio::sync::mpsc;
 
 use crate::clipboard::copy_to_clipboard;
 use crate::model::{
-    Cmd, FileTreeInputMode, Message, Model, PromptJob, StatisticsView, Tab, TemplateState,
+    Cmd, FileTreeInputMode, Message, Model, PromptJob, Tab,
     template::{FocusMode, TemplateFocus, VariableCategory},
 };
 use crate::utils::{save_template_to_custom_dir, save_to_file};
-use crate::widgets::{
-    FileSelectionWidget, OutputWidget, SettingsWidget, StatisticsByExtensionWidget,
-    StatisticsOverviewWidget, StatisticsTokenMapWidget, TemplateWidget,
-};
 
 #[cfg(feature = "entity-map")]
 use crate::model::{GraphAction, Snapshot};
@@ -103,7 +98,7 @@ impl TuiApp {
         // Initial render so the UI is visible before the first event arrives.
         let model = &self.model;
         self.terminal
-            .draw(|frame| TuiApp::render_with_model(model, frame))?;
+            .draw(|frame| code2prompt::render(model, frame))?;
 
         loop {
             // Block until a terminal event or an internal message arrives; no polling, no sleep.
@@ -136,7 +131,7 @@ impl TuiApp {
             // Render the UI (borrow the model instead of cloning it every frame)
             let model = &self.model;
             self.terminal
-                .draw(|frame| TuiApp::render_with_model(model, frame))?;
+                .draw(|frame| code2prompt::render(model, frame))?;
         }
 
         Ok(())
@@ -150,100 +145,6 @@ impl TuiApp {
             self.handle_message(message)?;
         }
         Ok(())
-    }
-
-    /// Render the TUI using the provided model and frame.
-    ///
-    /// This function handles the layout and rendering of all components based on the current state.
-    /// It divides the terminal into sections for the tab bar, content area, and status bar,
-    /// and renders the appropriate widgets for the active tab.
-    ///
-    /// # Arguments
-    ///
-    /// * `model` - The current application state model
-    /// * `frame` - The frame to render the UI components onto
-    ///
-    fn render_with_model(model: &Model, frame: &mut Frame) {
-        let area = frame.area();
-
-        // ~~~ Main layout ~~~
-        let main_layout = Layout::default()
-            .direction(Direction::Vertical)
-            .constraints([
-                Constraint::Length(3), // Tab bar
-                Constraint::Min(0),    // Content
-                Constraint::Length(3), // Status bar
-            ])
-            .split(area);
-
-        // Tab bar
-        Self::render_tab_bar_static(model, frame, main_layout[0]);
-
-        let (labels, selected) = model.page_labels();
-        let body = if labels.len() > 1 {
-            let [bar, body] =
-                Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(main_layout[1]);
-            frame.render_widget(
-                Tabs::new(labels.into_iter().map(|label| {
-                    crate::widgets::shortcut_label(label, model.page_shortcuts_active())
-                }))
-                .select(selected)
-                .divider("  ")
-                .highlight_style(Style::new().bold().underlined()),
-                bar,
-            );
-            body
-        } else {
-            main_layout[1]
-        };
-        // Current tab content
-        match model.current_tab {
-            Tab::Components => crate::widgets::composition::render(model, frame, body),
-            #[cfg(feature = "entity-map")]
-            Tab::Imports | Tab::Calls => crate::widgets::explorer::render(model, frame, body),
-            Tab::FileTree => {
-                let widget = FileSelectionWidget::new(model);
-                let mut state = ();
-                frame.render_stateful_widget(widget, body, &mut state);
-            }
-            Tab::Settings => {
-                let widget = SettingsWidget::new(model);
-                let mut state = ();
-                frame.render_stateful_widget(widget, body, &mut state);
-            }
-            Tab::Statistics => match model.statistics.view {
-                StatisticsView::Components => {
-                    crate::widgets::composition::breakdown(model, frame, body)
-                }
-                StatisticsView::Overview => {
-                    let widget = StatisticsOverviewWidget::new(model);
-                    frame.render_widget(widget, body);
-                }
-                StatisticsView::TokenMap => {
-                    let widget = StatisticsTokenMapWidget::new(model);
-                    let mut state = ();
-                    frame.render_stateful_widget(widget, body, &mut state);
-                }
-                StatisticsView::Extensions => {
-                    let widget = StatisticsByExtensionWidget::new(model);
-                    let mut state = ();
-                    frame.render_stateful_widget(widget, body, &mut state);
-                }
-            },
-            Tab::Template => {
-                let widget = TemplateWidget::new(model);
-                let mut state = TemplateState::from_model(model);
-                frame.render_stateful_widget(widget, body, &mut state);
-            }
-            Tab::PromptOutput => {
-                let widget = OutputWidget::new(model);
-                let mut state = ();
-                frame.render_stateful_widget(widget, body, &mut state);
-            }
-        }
-
-        // Status bar
-        Self::render_status_bar_static(model, frame, main_layout[2]);
     }
 
     /// Handle a key event and return an optional message.
@@ -608,7 +509,6 @@ impl TuiApp {
     }
 
     /// Handle a message using the Elm/Redux pattern.
-    /// This uses the pure Model::update() function and executes any side effects.
     fn handle_message(&mut self, message: Message) -> Result<()> {
         let tree_changed = matches!(
             message,
@@ -618,11 +518,10 @@ impl TuiApp {
         );
         #[cfg(feature = "entity-map")]
         let tree_changed = tree_changed || matches!(message, Message::Graph(GraphAction::Toggle));
-        let (new_model, cmd) = self.model.update(message);
+        let deselected = self.model.session.config.deselected;
+        let cmd = self.model.apply(message);
         let tree_changed = tree_changed || matches!(cmd, Cmd::RefreshFileTree);
-        let selection_changed =
-            new_model.session.config.deselected != self.model.session.config.deselected;
-        self.model = new_model;
+        let selection_changed = deselected != self.model.session.config.deselected;
 
         // Execute any side effects
         self.execute_cmd(cmd)?;
@@ -746,53 +645,6 @@ impl TuiApp {
         }
 
         Ok(())
-    }
-
-    fn render_tab_bar_static(model: &Model, frame: &mut Frame, area: Rect) {
-        let tabs = if area.width >= 65 {
-            ["1 Selection", "2 Composition", "3 Output", "4 Analysis"]
-        } else {
-            ["1 Files", "2 Compose", "3 Out", "4 Stats"]
-        };
-        let selected = model.current_tab.step();
-
-        let tabs_widget = Tabs::new(tabs)
-            .block(
-                Block::default()
-                    .borders(Borders::ALL)
-                    .title(" Code2Prompt ")
-                    .title_bottom(Line::from(" Tab Steps · [ ] Views ").right_aligned()),
-            )
-            .select(selected)
-            .style(Style::default().fg(Color::White))
-            .highlight_style(
-                Style::default()
-                    .fg(Color::Yellow)
-                    .add_modifier(Modifier::BOLD),
-            );
-
-        frame.render_widget(tabs_widget, area);
-    }
-
-    fn render_status_bar_static(model: &Model, frame: &mut Frame, area: Rect) {
-        let status_text = if !model.status_message.is_empty() {
-            model.status_message.clone()
-        } else {
-            format!(
-                "{} selected · {} template · Tab Steps · [ ] Views · Esc Quit",
-                model.statistics.selected_count,
-                if model.template.uses_automatic_template {
-                    "Generated"
-                } else {
-                    "Custom"
-                }
-            )
-        };
-
-        let status_widget = Paragraph::new(status_text)
-            .block(Block::default().borders(Borders::ALL))
-            .style(Style::default().fg(Color::Cyan));
-        frame.render_widget(status_widget, area);
     }
 
     /// Convert crossterm KeyEvent to ratatui KeyEvent

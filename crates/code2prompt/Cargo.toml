@@ -12,9 +12,8 @@ authors = [
 ]
 
 [features]
+default = ["wayland"]
 wayland = ["arboard/wayland-data-control"]
-# Enable the entity-level code map (delegates to code2prompt_core's feature,
-# which pulls in sem-core). Off by default to keep the standard build lean.
 entity-map = ["code2prompt_core/entity-map"]
 
 [dependencies]
@@ -34,7 +33,7 @@ terminal_size = { workspace = true }
 ratatui = { workspace = true }
 crossterm = { workspace = true }
 tokio = { workspace = true }
-ratatui-textarea= { workspace = true }
+ratatui-textarea = { workspace = true }
 walkdir = { workspace = true }
 unicode-width = { workspace = true }
 bracoxide = { workspace = true }
