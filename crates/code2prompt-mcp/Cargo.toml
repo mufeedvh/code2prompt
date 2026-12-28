@@ -1,0 +1,39 @@
+[package]
+name = "code2prompt-mcp"
+version = "4.4.0"
+edition = "2024"
+description = "MCP (Model Context Protocol) server for code2prompt, built on the official Rust SDK (rmcp)"
+license = "MIT"
+repository = "https://github.com/mufeedvh/code2prompt"
+homepage = "https://code2prompt.dev"
+documentation = "https://code2prompt.dev/docs/welcome"
+readme = "README.md"
+authors = [
+    "Olivier D'Ancona <olivier_dancona@hotmail.com>",
+    "Mufeed VH <mufeed@lyminal.space>",
+]
+keywords = ["mcp", "llm", "prompt", "code", "agent"]
+categories = ["command-line-utilities", "development-tools"]
+
+[dependencies]
+code2prompt_core = { path = "../code2prompt-core", version = "4.4.0" }
+rmcp = { workspace = true }
+anyhow = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[dev-dependencies]
+rmcp = { workspace = true, features = ["client", "transport-child-process"] }
+tempfile = "3.27"
+rstest = "0.29"
+
+[lib]
+name = "code2prompt_mcp"
+path = "src/lib.rs"
+
+[[bin]]
+name = "code2prompt-mcp"
+path = "src/main.rs"
