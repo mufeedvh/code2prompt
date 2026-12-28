@@ -5,16 +5,13 @@ mod clipboard;
 mod config;
 mod config_loader;
 mod graph;
-mod token_map;
 mod tui;
-mod widgets;
 
-use crate::token_map::display_token_map;
 use crate::utils::format_number;
 use anyhow::{Context, Result};
 use args::Cli;
 use clap::Parser;
-use code2prompt::{model, utils};
+use code2prompt::{display_token_map, model, utils};
 use code2prompt_core::analysis::TokenMapOptions;
 use code2prompt_core::configuration::OutputDestination;
 use code2prompt_core::session::{Code2PromptSession, RenderedPrompt};

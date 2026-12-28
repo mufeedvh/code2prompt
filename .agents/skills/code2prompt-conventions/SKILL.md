@@ -26,6 +26,19 @@ Prefer making invalid states unrepresentable through the type system.
 Let internal methods rely on established invariants. Avoid redundant
 defensive checks and fallback values that silently mask inconsistent states.
 
+## TUI
+
+- A bold red letter in a navigation or action label means pressing that letter
+  activates it. Keep the remaining letters white, as in the Search field.
+  Reuse `widgets::shortcut_label` for initial letters. Derive navigation keys
+  from the displayed labels and keep shortcuts unique within each view.
+- Preserve the red letter when styling the active tab. Hide shortcut emphasis
+  while a text field captures those keys. Keep arrows and Vim keys available
+  to the focused widget.
+- Check keyboard behavior and rendered colors with and without optional views.
+  For example, check Files, Imports and Calls when changing Selection navigation.
+  Changes confined to noninteractive CLI output need no TUI shortcuts.
+
 ## Rust tests
 
 - Keep private tests in a local `#[cfg(test)] mod tests`. Extend the relevant

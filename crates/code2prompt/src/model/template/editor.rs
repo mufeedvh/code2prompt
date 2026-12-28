@@ -84,12 +84,28 @@ impl EditorState {
 
     /// Parse template content to extract all {{variable}} references
     pub fn analyze_template_variables(&mut self) {
-        let re = Regex::new(r"\{\{\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\}\}").unwrap();
+        static TAG: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|| {
+            Regex::new(r"\{\{\s*(?:#each\s+(\w+)|(/each)|([a-zA-Z_]\w*))\s*\}\}").unwrap()
+        });
         let mut found_vars = HashSet::new();
-
-        for cap in re.captures_iter(&self.content) {
-            if let Some(var_name) = cap.get(1) {
-                found_vars.insert(var_name.as_str().to_string());
+        let mut scopes = Vec::new();
+        for cap in TAG.captures_iter(&self.content) {
+            if let Some(collection) = cap.get(1) {
+                scopes.push(collection.as_str());
+            } else if cap.get(2).is_some() {
+                scopes.pop();
+            } else if let Some(var) = cap.get(3) {
+                let name = var.as_str();
+                if matches!(name, "else" | "this")
+                    || (scopes.last() == Some(&"entities")
+                        && matches!(
+                            name,
+                            "name" | "kind" | "signature" | "start_line" | "end_line"
+                        ))
+                {
+                    continue;
+                }
+                found_vars.insert(name.to_owned());
             }
         }
 

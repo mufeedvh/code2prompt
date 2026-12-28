@@ -14,6 +14,7 @@ pub use types::*;
 /// Statistics state containing all statistics-related data
 #[derive(Debug, Clone)]
 pub struct StatisticsState {
+    pub components: Vec<(&'static str, usize)>,
     pub view: StatisticsView,
     pub scroll: u16,
     pub token_map_entries: Vec<TokenMapEntry>,
@@ -25,6 +26,7 @@ pub struct StatisticsState {
 impl Default for StatisticsState {
     fn default() -> Self {
         StatisticsState {
+            components: Vec::new(),
             view: StatisticsView::Overview,
             scroll: 0,
             token_map_entries: Vec::new(),

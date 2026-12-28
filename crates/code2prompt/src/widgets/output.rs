@@ -61,11 +61,11 @@ impl<'a> StatefulWidget for OutputWidget<'a> {
 
         // Prompt content
         let content = if self.model.prompt_output.analysis_in_progress {
-            "Generating prompt...".to_string()
+            "Generating prompt..."
         } else if let Some(result) = &self.model.prompt_output.result {
-            result.prompt.clone()
+            result.prompt.as_str()
         } else {
-            "Press <Enter> to run analysis and generate prompt.\n\nSelected files will be processed according to your settings.".to_string()
+            "Press <Enter> to run analysis and generate prompt.\n\nSelected files will be processed according to your settings."
         };
 
         // Compute viewport-aware scroll
@@ -98,9 +98,13 @@ impl<'a> StatefulWidget for OutputWidget<'a> {
 
         // Controls
         let controls_text = if self.model.prompt_output.result.is_some() {
-            "↑↓/jk/PgUp/PgDn: Scroll | C: Copy | S: Save | Enter: Re-run"
+            let mut line = super::shortcut_label("Copy", true);
+            line.push_span("   ");
+            line.spans.extend(super::shortcut_label("Save", true).spans);
+            line.push_span("   Enter Re-run   ↑↓/jk/PgUp/PgDn Scroll");
+            line
         } else {
-            "Enter: Run Analysis"
+            Line::raw("Enter: Generate")
         };
 
         let controls_widget = Paragraph::new(controls_text)

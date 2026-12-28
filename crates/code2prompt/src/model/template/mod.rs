@@ -40,7 +40,7 @@ pub struct TemplateState {
     pub focus: TemplateFocus,
     pub focus_mode: FocusMode,
     pub status_message: String,
-    /// Whether generation should let the selected output format choose its built-in template.
+    /// Whether the component choices manage the template.
     pub uses_automatic_template: bool,
 }
 
@@ -83,6 +83,10 @@ impl TemplateState {
             status_message: String::new(),
             uses_automatic_template,
         };
+        state
+            .variables
+            .user_variables
+            .clone_from(&session.config.user_variables);
         state.sync_variables_with_template();
         state
     }

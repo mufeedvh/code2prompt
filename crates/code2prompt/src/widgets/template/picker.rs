@@ -17,7 +17,14 @@ impl TemplatePickerWidget {
     }
 
     /// Render the template picker as a single unified list with groups
-    pub fn render(&self, area: Rect, buf: &mut Buffer, state: &PickerState, is_focused: bool) {
+    pub fn render(
+        &self,
+        area: Rect,
+        buf: &mut Buffer,
+        state: &PickerState,
+        is_focused: bool,
+        shortcuts: bool,
+    ) {
         let border_style = if is_focused {
             Style::default().fg(Color::Yellow)
         } else {
@@ -106,29 +113,27 @@ impl TemplatePickerWidget {
         }
 
         // Create title with focus indicators
-        let title_spans = vec![
-            Span::styled("Template ", Style::default().fg(Color::White)),
-            Span::styled(
-                "p",
-                Style::default().fg(Color::Red).add_modifier(Modifier::BOLD),
-            ),
-            Span::styled("icker", Style::default().fg(Color::White)),
-        ];
-
+        let mut title = crate::widgets::shortcut_label("picker", shortcuts);
+        title.spans.insert(0, Span::raw("Template ").white());
         let list = List::new(items).block(
             Block::default()
                 .borders(Borders::ALL)
-                .title(Line::from(title_spans))
+                .title(title)
                 .border_style(border_style),
         );
 
-        Widget::render(list, area, buf);
+        StatefulWidget::render(
+            list,
+            area,
+            buf,
+            &mut ratatui::widgets::ListState::default().with_selected(Some(global_cursor)),
+        );
     }
 
     /// Get help text for the picker
     pub fn get_help_text(is_focused: bool, _active_list: ActiveList) -> &'static str {
         if is_focused {
-            "↑↓/jk: Navigate | l/Space: Load | r: Refresh"
+            "↑↓ Navigate · Enter Load · r Refresh · e Edit · w Save"
         } else {
             "Press 'p' to focus picker"
         }

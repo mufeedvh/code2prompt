@@ -31,4 +31,8 @@ pub enum Cmd {
 
     /// Refresh file tree from session
     RefreshFileTree,
+    #[cfg(feature = "entity-map")]
+    BuildGraph(usize),
+    #[cfg(feature = "entity-map")]
+    ExportGraph { kind: usize, copy: bool },
 }
