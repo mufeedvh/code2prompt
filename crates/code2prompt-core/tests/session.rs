@@ -107,6 +107,22 @@ mod selection {
     }
 
     #[test]
+    fn excludes_directory_and_its_descendants() {
+        let temp_dir = create_test_project();
+        let config = Code2PromptConfig::builder()
+            .path(temp_dir.path().to_path_buf())
+            .exclude_patterns(vec!["tests".to_string()])
+            .build()
+            .unwrap();
+
+        let mut session = Code2PromptSession::new(config);
+        let selected = session.get_selected_files().unwrap();
+
+        assert!(selected.iter().any(|p| p == Path::new("src/main.rs")));
+        assert!(!selected.iter().any(|p| p.starts_with("tests")));
+    }
+
+    #[test]
     fn clear_user_actions() {
         let temp_dir = create_test_project();
         let config = Code2PromptConfig::builder()
@@ -128,6 +144,90 @@ mod selection {
         session.clear_user_actions();
         // After clearing user actions, files should be excluded by the exclude pattern
         assert!(session.get_selected_files().unwrap().is_empty());
+    }
+
+    #[test]
+    fn get_selected_files_descends_into_subdirs_with_include_patterns() {
+        let temp_dir = create_test_project();
+        let config = Code2PromptConfig::builder()
+            .path(temp_dir.path().to_path_buf())
+            .include_patterns(vec!["*.rs".to_string()])
+            .build()
+            .unwrap();
+
+        let mut session = Code2PromptSession::new(config);
+        let mut selected = session.get_selected_files().unwrap();
+        selected.sort();
+
+        assert_eq!(
+            selected,
+            vec![
+                std::path::PathBuf::from("src/lib.rs"),
+                std::path::PathBuf::from("src/main.rs"),
+                std::path::PathBuf::from("src/utils.rs"),
+                std::path::PathBuf::from("tests/test_main.rs"),
+            ]
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn get_selected_files_skips_symlink_entries() {
+        let temp_dir = create_test_project();
+        let outside = TempDir::new().unwrap();
+        fs::write(outside.path().join("outside.rs"), "fn outside() {}").unwrap();
+        std::os::unix::fs::symlink(
+            outside.path().join("outside.rs"),
+            temp_dir.path().join("link.rs"),
+        )
+        .unwrap();
+        std::os::unix::fs::symlink(temp_dir.path(), temp_dir.path().join("loop_dir")).unwrap();
+
+        let config = Code2PromptConfig::builder()
+            .path(temp_dir.path().to_path_buf())
+            .build()
+            .unwrap();
+
+        let mut session = Code2PromptSession::new(config);
+        let selected = session.get_selected_files().unwrap();
+
+        assert!(selected.contains(&std::path::PathBuf::from("src/main.rs")));
+        assert!(!selected.iter().any(|p| p == Path::new("link.rs")));
+        assert!(!selected.iter().any(|p| p.starts_with("loop_dir")));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn get_selected_files_skips_directory_junction_cycle() {
+        let temp_dir = create_test_project();
+        let junction_path = temp_dir.path().join("loop_dir");
+        let status = std::process::Command::new("cmd")
+            .args([
+                "/C",
+                "mklink",
+                "/J",
+                junction_path.to_str().unwrap(),
+                temp_dir.path().to_str().unwrap(),
+            ])
+            .output()
+            .expect("failed to invoke mklink");
+        assert!(
+            status.status.success(),
+            "mklink /J failed: {}",
+            String::from_utf8_lossy(&status.stderr)
+        );
+
+        let config = Code2PromptConfig::builder()
+            .path(temp_dir.path().to_path_buf())
+            .build()
+            .unwrap();
+
+        let mut session = Code2PromptSession::new(config);
+        let selected = session.get_selected_files().unwrap();
+        fs::remove_dir(&junction_path).ok();
+
+        assert!(selected.contains(&std::path::PathBuf::from("src/main.rs")));
+        assert!(!selected.iter().any(|p| p.starts_with("loop_dir")));
     }
 }
 
