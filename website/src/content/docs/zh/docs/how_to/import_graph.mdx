@@ -1,0 +1,70 @@
+---
+title: 如何生成导入图
+description: "使用 Code2Prompt CLI 导出项目内部导入关系，并将 Mermaid 流程图渲染为 SVG。"
+---
+
+import { Card } from "@astrojs/starlight/components";
+
+<Card title="指南概览">
+  生成文件导入关系图。将 Mermaid 源码保存为 `imports.mmd`，再在本地渲染为 `imports.svg`，即可在浏览器、拉取请求或项目文档中查看。
+</Card>
+
+## 准备工作
+
+- [安装启用 `entity-map` 功能的 Code2Prompt](/zh/docs/how_to/install/#v5)。CLI 需要此功能来分析代码。
+- 安装 [Mermaid CLI](https://github.com/mermaid-js/mermaid-cli) 以使用 `mmdc` 命令。安装 Node.js 和 npm 后，运行 `npm install -g @mermaid-js/mermaid-cli`。
+- 使用包含内部导入的项目。以下命令使用 [TUI 教程中的商店示例](/zh/docs/tutorials/tui/)。请将 `shop` 替换为你自己的项目路径。
+
+## 导出图
+
+在包含项目的**上级目录**中运行以下命令。
+
+```bash
+code2prompt graph imports shop --format mermaid -o imports.mmd
+```
+
+Code2Prompt 会将 Mermaid 流程图写入 `imports.mmd`。对于商店示例，CLI 报告五个节点和两条边。打开文件并查找包含箭头的两行。
+
+```text
+flowchart TD
+    n0["README.md"]
+    n1["orders.py"]
+    n2["prices.py"]
+    n3["store.json"]
+    n4["test_prices.py"]
+    n1 --> n2
+    n4 --> n2
+```
+
+每条箭头都从包含导入语句的文件指向被导入的文件。只显示 Code2Prompt 能在分析文件中解析出的内部导入。
+
+## 渲染图
+
+在同一目录运行 Mermaid CLI。
+
+```bash
+mmdc -i imports.mmd -o imports.svg
+```
+
+在浏览器中打开 `imports.svg`。`orders.py` 和 `test_prices.py` 都应指向 `prices.py`。`README.md` 和 `store.json` 也会显示为独立节点。
+
+![Mermaid 图显示 orders.py 和 test_prices.py 导入 prices.py](/assets/images/shop-imports.svg)
+
+如果 Markdown 文档支持 Mermaid，也可以将 `imports.mmd` 内容粘贴到标记为 `mermaid` 的代码块中。
+
+## 聚焦单个模块
+
+如果完整图表难以阅读，可以指定一个文件，仅保留直接导入它的文件。入口路径相对于项目根目录。
+
+```bash
+code2prompt graph imports shop --entry prices.py --reverse --depth 1 -o importers.mmd
+mmdc -i importers.mmd -o importers.svg
+```
+
+打开 `importers.svg`。图中只剩三个文件。两条箭头仍指向 `prices.py`，因为 `--reverse` 改变遍历范围，但保留原始导入方向。
+
+![只显示两个导入者和 prices.py 的聚焦图](/assets/images/shop-importers.svg)
+
+移除 `--reverse` 可查看入口文件导入了什么。
+
+如需追踪到函数级依赖，请[探索调用图和导入图](/zh/docs/how_to/graphs/)。

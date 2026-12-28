@@ -1,0 +1,127 @@
+---
+title: Trace calls and imports
+description: Find the callers of a function, map file dependencies and give a coding agent the relevant source and graph.
+---
+
+import { Card } from "@astrojs/starlight/components";
+
+<Card title="Guide Overview">
+  Find the files that import a module and the functions that call a specific function, directly or indirectly. You’ll export a focused call graph and the source files a reviewer needs.
+</Card>
+
+## Prerequisites
+
+[Install Code2Prompt with graph support](/docs/how_to/install/#v5). The CLI needs the `entity-map` feature to analyze code.
+
+Run the examples in Bash in an empty directory. Code2Prompt analyzes the three
+files locally without running Python. For your own project, replace `shop`
+with its root directory and use paths relative to that root.
+
+```bash
+mkdir shop
+cat > shop/prices.py <<'PYTHON'
+def total(items):
+    return sum(items)
+PYTHON
+
+cat > shop/orders.py <<'PYTHON'
+from prices import total
+
+def invoice(items):
+    return total(items)
+
+def checkout(items):
+    return invoice(items)
+PYTHON
+
+cat > shop/test_prices.py <<'PYTHON'
+from prices import total
+
+def test_empty_cart():
+    assert total([]) == 0
+PYTHON
+```
+
+## Find files that import a module
+
+```bash
+code2prompt graph imports shop
+code2prompt graph imports shop --entry prices.py --reverse -o imports.mmd
+```
+
+Without `--entry`, the first command prints the full graph of resolved internal
+imports for the selected files. The second follows incoming edges to `prices.py`
+and saves a Mermaid flowchart. [Render the Mermaid diagram locally](/docs/how_to/import_graph/#render-the-diagram).
+Both `orders.py` and `test_prices.py` point to `prices.py`.
+The arrows keep their original direction even with `--reverse`.
+
+## Identify direct and indirect callers
+
+```bash
+code2prompt graph calls shop --entry total --reverse --depth 1
+code2prompt graph calls shop --entry total --reverse --depth 2
+```
+
+One hop finds `invoice` and `test_empty_cart`. Two hops reveal a path you
+would miss by searching for the name `total` alone in the body of `checkout`.
+
+```text
+checkout → invoice → total
+test_empty_cart ───→ total
+```
+
+To follow calls from `checkout`, omit `--reverse`. To see both callers and
+callees of `invoice`, use `--both` instead.
+
+```bash
+code2prompt graph calls shop --entry checkout --depth 2
+code2prompt graph calls shop --entry invoice --both --depth 1
+```
+
+## Fit the graph into a context window
+
+`--depth` bounds the number of hops. `--limit` caps the number of distinct
+nodes, including the entry. Both require `--entry`. Compare the same
+three-node budget with two traversal orders.
+
+```bash
+code2prompt graph calls shop --entry total --reverse --limit 3
+code2prompt graph calls shop --entry total --reverse --limit 3 --dfs
+```
+
+| Traversal | Nodes found in order |
+| --- | --- |
+| Breadth-first (BFS, default) | `total`, `invoice`, `test_empty_cart` |
+| Depth-first (`--dfs`) | `total`, `invoice`, `checkout` |
+
+Choose BFS for nearby callers or DFS to follow a branch further.
+Both queries omit a reachable node. The CLI marks this with `(truncated)`
+on stderr. These limits bound the result. Use `--include` or `--exclude`
+to reduce the files analyzed in the first place.
+
+## Give a coding agent the relevant source
+
+Qualify an ambiguous function name with its path, such as `prices.py::total`,
+or reuse a candidate ID from the error message. Here the graph excludes
+tests so the agent can focus on the checkout path.
+
+```bash
+code2prompt graph calls shop --entry prices.py::total --reverse \
+  --exclude "test_*.py" --format json -o callers.json
+code2prompt shop --include "orders.py,prices.py" --output-file context.md
+```
+
+Check that `callers.json` contains three nodes, two edges and
+`stats.truncated` set to `false`. The nodes include file paths and line
+ranges. The second command puts the source of those two files in `context.md`.
+Attach both files and try this request.
+
+> Trace how an empty cart reaches `total` from `checkout`. Cite each call
+> site and suggest a test to check before changing the return value.
+
+A complete traversal only covers the relationships the static analyzer
+resolved in the selected files. Coverage varies by language. Dynamic or
+ambiguous calls can be missing, so verify the source and tests before
+removing code.
+
+To follow the same calls interactively, [try the TUI tutorial](/docs/tutorials/tui/#selection).

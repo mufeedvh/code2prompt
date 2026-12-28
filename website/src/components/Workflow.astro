@@ -1,0 +1,89 @@
+---
+import WorkflowArt from "./WorkflowArt.astro";
+import "../styles/workflow.css";
+
+const steps = [
+  {
+    name: "Selection",
+    heading: "Choose the context that matters.",
+    text: "Pick files and folders, filter by extension, or follow the connections in your code. Start with a file or a function and see what depends on it.",
+    link: "tutorials/tui/#selection",
+    views: [
+      ["Files", "Filter by *.py to keep the Python files in src/."],
+      ["Import graph", "Both cart.py and orders.py import prices.py."],
+      ["Call graph", "Follow checkout() through quote() or invoice() to total()."],
+    ],
+  },
+  {
+    name: "Composition",
+    heading: "Build your prompt in layers.",
+    text: "Combine ready-made blocks. Include full source files or use an entity map for signatures. For full control, write a Handlebars template and reuse it across projects.",
+    link: "tutorials/tui/#composition",
+    views: [
+      ["Blocks", "Choose which parts of your project to include."],
+      ["Custom template", "Put your own instructions alongside the code."],
+    ],
+  },
+  {
+    name: "Output",
+    heading: "Read what your agent will see.",
+    text: "Preview the prompt, then copy it or save it to a file. Choose Markdown for chat, XML for tagged sections or JSON for a script.",
+    link: "tutorials/tui/#output",
+    views: [
+      ["Markdown", "A readable document with fenced code blocks."],
+      ["XML", "Tags separate the directory tree from the source files."],
+      ["JSON", "Get the prompt, file list and token count in one object."],
+    ],
+  },
+  {
+    name: "Analysis",
+    heading: "See where the tokens go.",
+    text: "Check the final prompt count. Then explore the token map by directory or group files by extension to decide what to trim.",
+    link: "tutorials/tui/#analysis",
+    views: [
+      ["Directory", "Each segment represents one file in the folder."],
+      ["Extension", "Compare the source, test data and documentation by file type."],
+    ],
+  },
+] as const;
+---
+<section id="workflow" aria-labelledby="workflow-title">
+  <div class="wrap">
+    <div class="workflow-heading">
+      <span class="eyebrow">Workflow</span>
+      <h2 id="workflow-title">From a question to a prompt.</h2>
+      <a class="link" href="#tui">Watch the TUI demo</a>
+    </div>
+    {steps.map(({name, heading, text, link, views}, index) => (
+      <article class="chapter" id={name.toLowerCase()}>
+        <div class="story">
+          <span class="eyebrow">0{index + 1} / {name}</span>
+          <h3>{heading}</h3>
+          <p>{text}</p>
+          <div class="choices" role="group" aria-label={`${name} illustrations`}>
+            {views.map(([label], i) => <button aria-pressed={i === 0} data-choice>{label}</button>)}
+            <button class="play-toggle" aria-label={`Pause ${name} slideshow`} data-name={name}>
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                <path class="pause" d="M3 2h3v12H3z M10 2h3v12h-3z"/>
+                <path class="play" d="M4 2l10 6-10 6z"/>
+              </svg>
+            </button>
+          </div>
+          <a class="link" href={`/docs/${link}`}>Explore {name}</a>
+        </div>
+        <div class="chapter-art">
+          {views.map(([view, caption], i) => (
+            <figure hidden={i !== 0}>
+              <WorkflowArt view={view}/>
+              <figcaption>{caption}</figcaption>
+            </figure>
+          ))}
+        </div>
+      </article>
+    ))}
+  </div>
+</section>
+
+<script>
+  import "./tour";
+</script>

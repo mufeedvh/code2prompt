@@ -1,57 +1,117 @@
 ---
-title: ターミナル UI (TUI) の使用
-description: Code2Prompt のインタラクティブなターミナル UI をマスターし、ファイル選択、設定調整、プロンプト生成を視覚的に行う方法を学びます。
+title: TUIで最初のプロンプトを作る
+description: "Code2Prompt のターミナルユーザーインターフェース（TUI）でファイルを選び、プロンプトを組み立て、出力とトークン数を確認します。"
 ---
 
-import { Card, CardGrid, Steps, Aside, Tabs, TabItem } from "@astrojs/starlight/components";
+import { Card } from "@astrojs/starlight/components";
 
-<Card title="チュートリアル概要">
-`Code2Prompt` の完全インタラクティブターミナル UI (TUI) を使いこなす方法をステップバイステップで解説します。
+<Card title="チュートリアルの概要">
+  コードレビュー用のプロンプトを作りながら、Code2Prompt の TUI を学びます。ファイルを2つ選び、`total` を呼び出す関数を調べ、プロンプトを保存して、呼び出しグラフが追加するトークン数を確かめます。
 </Card>
 
-## TUI の起動
+ショップの注文合計の計算方法を変更するとします。レビューする人には計算とその利用箇所を見てもらいたいところです。テストのコードをプロンプトに含めず、テストがその関数を呼び出すことを示せるでしょうか？
 
-以下のように `--tui` フラグを付けてコマンドを実行すると、TUI が起動します。
+先に[40秒のデモを見る](/#tui)か、ターミナルで一緒に操作できます。
 
-```sh
-code2prompt path/to/codebase --tui
+## 事前準備
+
+[グラフ機能を有効にして Code2Prompt をインストールします](/ja/docs/how_to/install/#v5)。空のディレクトリで Bash を使います。Python ファイルをいくつか作成しますが、Python の実行は不要です。
+
+## ショップを用意する
+
+以下をターミナルに貼り付けます。ショップには注文、価格計算、空のカートのテストがあります。
+
+```bash
+mkdir shop
+cat > shop/prices.py <<'PYTHON'
+def total(items):
+    return sum(items)
+PYTHON
+
+cat > shop/orders.py <<'PYTHON'
+from prices import total
+
+def invoice(items):
+    return total(items)
+
+def checkout(items):
+    return invoice(items)
+PYTHON
+
+cat > shop/test_prices.py <<'PYTHON'
+from prices import total
+
+def test_empty_cart():
+    assert total([]) == 0
+PYTHON
+
+printf '%s\n' '# Checkout' '' 'An empty cart should cost zero.' 'All prices are in cents.' > shop/README.md
+printf '%s\n' '{ "currency": "EUR", "tax": 0.08 }' > shop/store.json
 ```
 
-## 1. 選択タブ (ファイルツリー)
+すべてのファイルを未選択の状態で TUI を起動します。
 
-- **ナビゲーション:** `↑` / `↓` でカーソル移動、`←` / `→` でディレクトリ展開/縮小  
-- **選択:** `Space` でファイルまたはディレクトリ全体を選択/解除  
-- **検索:** `s` または `/` で検索モードに入り、テキストやワイルドカード (`*`, `?`) で即座にフィルタリング  
-- **終了:** `Enter` または `Esc` で検索モードを抜け、通常のナビゲーションに戻ります
+```bash
+code2prompt shop --tui --deselected
+```
 
-<img src="/assets/images/tui1.png" alt="選択タブ" style="width: 100%;" />
+画面上部の `1` から `4` で、**Selection**、**Composition**、**Output**、**Analysis** に移動できます。各ステップでは赤く表示された文字を押してビューを開きます。
 
-## 2. 設定タブ
+## 選択
 
-出力形式やトークナイザーなど、生成前に調整したい設定を視覚的に変更できます。
+**Files** を開きます。矢印キーで `orders.py` に移動して **Space** を押します。同じ操作で `prices.py` も選び、残りの3ファイルは選択しないでください。
 
-<img src="/assets/images/tui2.png" alt="設定タブ" style="width: 100%;" />
+![orders.py と prices.py を選択した Files ビュー](/assets/images/tui-files.png)
 
-## 3. 統計タブ
+次に、ファイル間のつながりをたどります。
 
-トークン使用量を確認し、LLM に送信する前にコストを把握できます。`←` / `→` で 3 つのビューを切り替えます。
+1. `i` を押して **Imports** を開きます。`prices.py` を選んで **Enter** を押します。**Imported by** に `orders.py` と `test_prices.py` が表示されます。どちらも価格計算をインポートしています。
+2. `c` を押して **Calls** を開きます。`/` を押し、`total` と入力して **Enter** を押します。中央に `total` が表示されます。左側には直接の呼び出し元 `invoice` と `test_empty_cart` があります。
 
-<img src="/assets/images/tui3.png" alt="統計タブ" style="width: 100%;" />
+![Calls に total の呼び出し元 invoice と test_empty_cart が表示され、invoice だけが選択されています。](/assets/images/tui-calls.png)
 
-## 4. テンプレートタブ
+画面下部を確認します。**2 files selected** のままです。テストのソースコードをプロンプトに含めずに呼び出し元を確認できました。次へ進むため、`total` にフォーカスを置いたままにします。
 
-Handlebars テンプレートを作成・編集できるマルチカラムレイアウトです。キーボードショートカットで 3 つのサブパネルをすばやく切り替えられます。
+## 構成
 
-<img src="/assets/images/tui4.png" alt="テンプレートタブ" style="width: 100%;" />
+`2`、続けて `c` を押して **Components** を開きます。**Generated** モードでは、選択したブロックから Code2Prompt がテンプレートを作ります。
 
-## 5. 出力タブ
+1. **Directory tree** と **File contents** は選択したままにします。
+2. **Call graph** に移動して **Space** を押します。右のペインに **Entry** `total` と **Scope** **Focus** が表示されます。
+3. `d` を押して **Reverse** にします。**Depth 1** と **mermaid** はそのままにします。`total` の呼び出し元まで1段階たどります。
 
-ファイル選択と設定が完了したら `Enter` を押して最終出力を生成します。出力タブでは生成されたプロンプトがそのまま表示されます。
+![total にフォーカスし、Reverse、深さ1で有効にした Call graph ブロック。](/assets/images/tui-composition.png)
 
-- **スクロール:** `↑` / `↓`, `PgUp`, `PgDn` でテキストを確認  
-- **コピー:** `c` でプロンプト全体をクリップボードにコピー  
-- **保存:** `s` でローカルの Markdown ファイルに保存（例: `prompt_20260613_204753.md`）
+**Enter** を押してプロンプトを生成します。
 
-不足しているファイルがあれば、`1` を押して選択タブに戻り、ファイルをマークして `Enter` でリアルタイムに再生成できます。
+## 出力
 
-<img src="/assets/images/tui5.png" alt="出力タブ" style="width: 100%;" />
+プレビューは Markdown 文書の先頭から始まります。`j` と `k` でスクロールし、共有前に次を確認します。
+
+- **Source Tree** には `orders.py` と `prices.py` だけが表示されます。
+- **Call Graph** には `invoice`、`test_empty_cart`、`total` が表示され、2本の矢印はどちらも `total` を指します。
+- Python のブロックには `def invoice` と `def total` があります。`test_empty_cart` の定義は含まれません。
+
+![生成された Mermaid フローチャートと orders.py のソースコード冒頭](/assets/images/tui-output.png)
+
+`s` を押してプロンプトを保存します。ステータスメッセージでファイル名を確認し、レビュー用にこのコピーを残します。
+
+## 分析
+
+`4` を押して **Analysis** を開き、`t` で **Token Map** を表示します。この例では `orders.py` が23トークン、`prices.py` が9トークンです。`e` で **Extensions** を開きます。どちらも Python ファイルなので、ファイルのトークンはすべて `py` の行にまとまります。
+
+`c` を押して **Components** を開き、**Output** の値を記録します。既定のトークナイザーでは、整形前のファイル内容は32トークン、完成したプロンプトは125トークンです。
+
+![出力125トークンと、プロジェクト、ディレクトリツリー、呼び出しグラフ、ファイル内容の推定値を表示する Analysis。](/assets/images/tui-analysis.png)
+
+グラフはいくつトークンを追加するでしょうか。ブロックを1つだけ変更して確かめます。
+
+1. `2`、続けて `c` を押します。**Call graph** を選び、**Space** でオフにします。
+2. **Enter** を押します。**Output** からグラフが消えますが、2つのソースファイルは残ります。
+3. `4`、続けて `c` を押します。新しい **Output** の値を最初の値から引きます。
+
+プロンプトは**125トークンから78トークン**になりました。グラフの追加分は**47トークン**です。**Call graph** の見積もりは46です。プロンプト全体を比べると、書式やセクション間のトークン境界の違いも含まれます。
+
+エディターや検索欄の外で **Esc** を押して終了します。Code2Prompt を起動したディレクトリで保存された `prompt_*.md` を開きます。保存したプロンプトにはグラフが残っています。レビューする人はテスト本体を受け取らずに、誰が `total` を呼ぶか確認できます。
+
+ファイル間の依存関係を図にするには、[Mermaid でインポートグラフを生成します](/ja/docs/how_to/import_graph/)。

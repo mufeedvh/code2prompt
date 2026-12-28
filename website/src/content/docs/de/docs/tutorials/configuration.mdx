@@ -13,7 +13,7 @@ import { Card, Steps, Aside, Tabs, TabItem } from "@astrojs/starlight/components
 
 ## Voraussetzungen
 
-Stellen Sie sicher, dass `code2prompt` installiert ist. Wenn Sie es noch nicht installiert haben, lesen Sie die [Installations‑Anleitung](/docs/how_to/install). Kenntnisse der [TOML‑Syntax](https://toml.io/en/) sind hilfreich, aber nicht zwingend erforderlich.
+Stellen Sie sicher, dass `code2prompt` installiert ist. Wenn Sie es noch nicht installiert haben, lesen Sie die [Installations‑Anleitung](/de/docs/how_to/install/#v5). Kenntnisse der [TOML‑Syntax](https://toml.io/en/) sind hilfreich, aber nicht zwingend erforderlich.
 
 ---
 
@@ -61,9 +61,12 @@ Die folgende Tabelle beschreibt die verfügbaren Schlüssel in der Konfiguration
 | `full_directory_tree` | Boolean | Vollständigen Baum auch für ausgeschlossene Dateien erzeugen. |
 | `output_format` | String | `markdown`, `json` oder `xml`. |
 | `sort_method` | String | `name_asc`, `name_desc`, `date_asc`, `date_desc`. |
+| `max_file_size` | Integer | Maximale Größe pro Datei in Bytes für den Prompt-Inhalt (Standard 10 MiB). Mit `0` entfällt die Grenze. Die CLI-Option `--max-file-size` hat Vorrang. |
 | `encoding` | String | Tokenizer: `cl100k`, `p50k`, `o200k`. |
 | `diff_enabled` | Boolean | Git‑Diff (HEAD vs Index) einbinden. |
 | `token_map_enabled` | Boolean | Hierarchische Token‑Nutzungs‑Karte anzeigen. |
+
+Kann die CLI die lokale Konfiguration nicht lesen oder parsen, warnt sie auf stderr und versucht die globale Konfiguration. Danach greifen die Standardwerte. Lassen Sie `--quiet` weg, um Warnungen zu sehen.
 
 ---
 
@@ -96,7 +99,7 @@ Folgen Sie diesen Schritten, um eine Konfigurationsdatei in Ihren Workflow zu in
    ```
 
 4. **Benutzerdefinierte Variablen einbinden**  
-   Nutzen Sie den Abschnitt `[user_variables]`, um Daten an Ihre [Handlebars‑Vorlagen](/docs/learn/templates) zu übergeben.
+   Nutzen Sie den Abschnitt `[user_variables]`, um Daten an Ihre [Handlebars‑Vorlagen](/de/docs/tutorials/learn_templates/) zu übergeben.
    ```toml
    [user_variables]
    project_goal = "Refaktorierung des Authentifizierungs‑Moduls für bessere Sicherheit."

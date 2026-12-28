@@ -13,7 +13,7 @@ import { Card, Steps, Aside, Tabs, TabItem } from "@astrojs/starlight/components
 
 ## Requisitos previos
 
-Asegúrese de tener `code2prompt` instalado. Si aún no lo ha instalado, consulte la [Guía de instalación](/docs/how_to/install). La familiaridad con la [sintaxis TOML](https://toml.io/en/) es útil pero no obligatoria.
+Asegúrese de tener `code2prompt` instalado. Si aún no lo ha instalado, consulte la [Guía de instalación](/es/docs/how_to/install/#v5). La familiaridad con la [sintaxis TOML](https://toml.io/en/) es útil pero no obligatoria.
 
 ---
 
@@ -62,9 +62,12 @@ La siguiente tabla describe las claves disponibles en el archivo de configuraci�
 | `full_directory_tree` | Boolean | Generar el árbol completo incluso para archivos excluidos. |
 | `output_format` | String | `markdown`, `json` o `xml`. |
 | `sort_method` | String | `name_asc`, `name_desc`, `date_asc`, `date_desc`. |
+| `max_file_size` | Integer | Límite en bytes por archivo para el contenido del prompt (10 MiB por defecto). Usa `0` para desactivarlo. La opción `--max-file-size` tiene prioridad. |
 | `encoding` | String | Tokenizador: `cl100k`, `p50k`, `o200k`. |
 | `diff_enabled` | Boolean | Incluir diff de git (HEAD vs Index). |
 | `token_map_enabled` | Boolean | Mostrar un mapa jerárquico de uso de tokens. |
+
+Si la CLI no puede leer o interpretar la configuración local, avisa por stderr y prueba la global. En último caso usa los valores predeterminados. Omite `--quiet` para ver los avisos.
 
 ---
 
@@ -100,7 +103,7 @@ Siga estos pasos para integrar un archivo de configuración en su flujo de traba
         ```
 
 4. **Inyectar contexto personalizado**
-        Use la sección `[user_variables]` para pasar datos a sus [plantillas Handlebars](/docs/learn/templates).
+        Use la sección `[user_variables]` para pasar datos a sus [plantillas Handlebars](/es/docs/tutorials/learn_templates/).
         ```toml
         [user_variables]
         project_goal = "Refactorizar el módulo de autenticación para una mejor seguridad."

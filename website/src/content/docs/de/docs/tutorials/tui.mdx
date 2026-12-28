@@ -1,97 +1,117 @@
 ---
-title: Verwendung der Terminal‑UI (TUI)
-description: Beherrschen Sie die interaktive Terminal‑Benutzeroberfläche von Code2Prompt, um Dateien auszuwählen, Einstellungen anzupassen und Prompts visuell zu generieren.
+title: Den ersten Prompt in der TUI erstellen
+description: "Lerne die Terminal-Oberfläche (TUI) von Code2Prompt kennen: Wähle Dateien aus, stelle einen Prompt zusammen, prüfe die Ausgabe und ermittle die Tokenanzahl."
 ---
 
-import { Card, CardGrid, Steps, Aside, Tabs, TabItem } from "@astrojs/starlight/components";
+import { Card } from "@astrojs/starlight/components";
 
-<Card title="Übersicht des Tutorials">
-`Code2Prompt` verfügt über eine vollständig interaktive Terminal‑Benutzeroberfläche (TUI). Dieses Tutorial führt Sie durch das Starten der TUI und das Beherrschen ihrer fünf Kern‑Registerkarten.
+<Card title="Tutorial-Überblick">
+  In diesem Tutorial lernst du die TUI von Code2Prompt kennen und erstellst einen Prompt für ein Code-Review. Du wählst zwei Dateien aus, verfolgst die Funktionen, die `total` aufrufen, speicherst den Prompt und misst, wie viele Tokens der Aufrufgraph hinzufügt.
 </Card>
 
----
+Du möchtest ändern, wie ein Shop den Gesamtpreis berechnet. Die Person, die deinen Code prüft, soll die Berechnung und ihre Aufrufer sehen. Kannst du zeigen, dass ein Test diese Funktion aufruft, ohne den Testcode mitzusenden?
 
-## TUI starten
+Du kannst dir zuerst [die 40-sekündige Demo ansehen](/#tui) oder direkt im Terminal mitmachen.
 
-Um die interaktive Oberfläche zu öffnen, fügen Sie einfach die Flagge `--tui` zu Ihrem Befehl zusammen mit dem Pfad zu Ihrem Projekt hinzu:
+## Voraussetzungen
 
-```sh
-code2prompt pfad/zu/ihrem/codebase --tui
+[Installiere Code2Prompt mit Graph-Unterstützung](/de/docs/how_to/install/#v5). Verwende Bash in einem leeren Verzeichnis. Du erstellst einige Python-Dateien, musst Python aber nicht ausführen.
+
+## Shop einrichten
+
+Füge diesen Block im Terminal ein. Der Shop enthält eine Bestellung, eine Preisberechnung und einen Test für einen leeren Warenkorb.
+
+```bash
+mkdir shop
+cat > shop/prices.py <<'PYTHON'
+def total(items):
+    return sum(items)
+PYTHON
+
+cat > shop/orders.py <<'PYTHON'
+from prices import total
+
+def invoice(items):
+    return total(items)
+
+def checkout(items):
+    return invoice(items)
+PYTHON
+
+cat > shop/test_prices.py <<'PYTHON'
+from prices import total
+
+def test_empty_cart():
+    assert total([]) == 0
+PYTHON
+
+printf '%s\n' '# Checkout' '' 'An empty cart should cost zero.' 'All prices are in cents.' > shop/README.md
+printf '%s\n' '{ "currency": "EUR", "tax": 0.08 }' > shop/store.json
 ```
 
----
+Starte die TUI mit allen Dateien abgewählt.
 
-## 1. Registerkarte **Auswahl** (Dateibaum)
+```bash
+code2prompt shop --tui --deselected
+```
 
-Die Registerkarte **Auswahl** ist dort, wo Sie den genauen Kontext zusammenstellen, den Sie an das LLM senden möchten. Sie zeigt eine hierarchische Ansicht Ihres Projekts und respektiert dabei Ihre `.gitignore`‑ und `.c2pconfig`‑Regeln.
+Oben führen die Tasten `1` bis `4` zu den Schritten **Selection**, **Composition**, **Output** und **Analysis**. Drücke in jedem Schritt den roten Buchstaben, um eine Ansicht zu öffnen.
 
-* **Navigation:** `↑` / `↓` zum Bewegen des Cursors, `←` / `→` zum Erweitern bzw. Reduzieren von Verzeichnissen.  
-* **Auswahl:** Leertaste, um eine Datei oder ein ganzes Verzeichnis auszuwählen bzw. abzuwählen.  
-* **Suche:** `s` oder `/`, um in den Suchmodus zu wechseln. Sie können Text eingeben oder Platzhalter (`*`, `?`) nutzen, um den Baum sofort zu filtern.  
-* `Enter` oder `Esc`, um den Suchmodus zu verlassen und zur normalen Navigation zurückzukehren.
+## Auswahl
 
-<img
-  src="/assets/images/tui1.png"
-  alt="Auswahl‑Registerkarte der Code2Prompt TUI"
-  style="width: 100%;"
-/>
+Öffne **Files**. Markiere `orders.py` mit den Pfeiltasten und drücke **Leertaste**. Wähle auch `prices.py` aus. Die übrigen drei Dateien bleiben abgewählt.
 
----
+![Die Ansicht Files mit ausgewähltem orders.py und prices.py](/assets/images/tui-files.png)
 
-## 2. Registerkarte **Einstellungen**
+Verfolge nun die Verbindungen zwischen den Dateien.
 
-Möchten Sie anpassen, wie die Ausgabe formatiert wird, bevor Sie sie generieren? Die Registerkarte **Einstellungen** bietet visuelle Kontrollkästchen und Dropdown‑Menüs für Ihre aktuelle Sitzung.
+1. Drücke `i`, um **Imports** zu öffnen. Markiere `prices.py` und drücke **Enter**. Unter **Imported by** findest du `orders.py` und `test_prices.py`. Beide Dateien importieren die Preisberechnung.
+2. Drücke `c`, um **Calls** zu öffnen. Drücke `/`, gib `total` ein und drücke **Enter**. In der mittleren Spalte sollte `total` stehen. Links siehst du die beiden direkten Aufrufer `invoice` und `test_empty_cart`.
 
-<img
-  src="/assets/images/tui2.png"
-  alt="Einstellungen‑Registerkarte der Code2Prompt TUI"
-  style="width: 100%;"
-/>
+![Calls zeigt invoice und test_empty_cart als Aufrufer von total. Nur invoice ist ausgewählt.](/assets/images/tui-calls.png)
 
----
+Prüfe die Fußzeile. Dort sollte weiterhin **2 files selected** stehen. Du hast den Test gefunden, ohne seinen Quellcode in den Prompt aufzunehmen. Lass `total` im Fokus.
 
-## 3. Registerkarte **Statistiken**
+## Zusammenstellung
 
-Bevor Sie Geld ausgeben, um ein großes Prompt an ein LLM zu senden, nutzen Sie die Registerkarte **Statistiken**, um Ihr Token‑Budget zu verstehen.
+Drücke `2` und anschließend `c`, um **Components** zu öffnen. Im Modus **Generated** erstellt Code2Prompt aus den aktivierten Blöcken ein Template.
 
-Verwenden Sie `←` / `→`, um zwischen drei leistungsstarken Ansichten zu wechseln:
+1. Lass **Directory tree** und **File contents** ausgewählt.
+2. Gehe zu **Call graph** und drücke die **Leertaste**. Rechts sollten bei **Entry** `total` und bei **Scope** **Focus** stehen.
+3. Drücke `d`, bis **Reverse** erscheint. Behalte **Depth 1** und **mermaid** bei. Der Graph verfolgt von `total` aus eine Ebene zurück zu den beiden gefundenen Funktionen.
 
-<img
-  src="/assets/images/tui3.png"
-  alt="Statistiken‑Registerkarte der Code2Prompt TUI"
-  style="width: 100%;"
-/>
+![Der aktivierte Call-Graph-Block mit total im Fokus, Reverse-Richtung und Tiefe 1.](/assets/images/tui-composition.png)
 
----
+Drücke **Enter**, um den Prompt zu erstellen.
 
-## 4. Registerkarte **Vorlage**
+## Ausgabe
 
-Die Registerkarte **Vorlage** ist dort, wo die Magie passiert. Sie präsentiert ein mehrspaltiges, anpassbares Layout, das Ihnen hilft, die perfekte Handlebars‑Vorlage zu erstellen.
+Die Vorschau beginnt am Anfang des Markdown-Dokuments. Scrolle mit `j` und `k`. Prüfe vor dem Teilen die folgenden Punkte.
 
-Wenn Sie sich in der Registerkarte **Vorlage** befinden, können Sie mit Tastenkombinationen sofort zwischen drei Unter‑Panels wechseln:
+- **Source Tree** enthält nur `orders.py` und `prices.py`.
+- **Call Graph** zeigt `invoice`, `test_empty_cart` und `total`. Beide Pfeile zeigen auf `total`.
+- Die Python-Blöcke enthalten `def invoice` und `def total`. Die Definition von `test_empty_cart` fehlt.
 
-<img
-  src="/assets/images/tui4.png"
-  alt="Vorlage‑Registerkarte der Code2Prompt TUI"
-  style="width: 100%;"
-/>
+![Der erzeugte Mermaid-Graph und der Anfang des Quellcodes aus orders.py](/assets/images/tui-output.png)
 
----
+Drücke `s`, um den Prompt zu speichern. Suche den Dateinamen in der Statusmeldung und behalte diese Kopie für das Review.
 
-## 5. Registerkarte **Ausgabe**
+## Analyse
 
-Nachdem Sie Ihre Dateien ausgewählt, die Einstellungen angepasst und die Vorlage gewählt haben, drücken Sie `Enter`, um die endgültige Ausgabe zu erzeugen.
+Drücke `4`, um **Analysis** zu öffnen, und dann `t` für **Token Map**. In diesem Beispiel entfallen 23 Tokens auf `orders.py` und 9 auf `prices.py`. Drücke `e` für **Extensions**. Da beide Dateien Python-Code enthalten, entfallen alle Dateitokens auf die Zeile `py`.
 
-Die Registerkarte **Ausgabe** zeigt das Prompt exakt so, wie es an das LLM gesendet wird.
+Drücke `c`, um **Components** zu öffnen. Notiere den Wert unter **Output**. Mit dem Standard-Tokenizer benötigen die Dateiinhalte vor der Formatierung 32 Tokens. Der vollständige Prompt hat 125 Tokens.
 
-* **Scrollen:** `↑` / `↓`, `PgUp` oder `PgDn`, um den generierten Text zu prüfen.  
-* **Kopieren:** `c`, um das gesamte Prompt sofort in Ihre System‑Zwischenablage zu kopieren.  
-* **Speichern:** `s`, um das Prompt direkt in einer lokalen Markdown‑Datei zu speichern (z. B. `prompt_20260613_204753.md`).
+![Analysis zeigt 125 Ausgabetokens und Schätzwerte für Projekt, Verzeichnisbaum, Aufrufgraph und Dateiinhalte.](/assets/images/tui-analysis.png)
 
-Falls Ihnen eine Datei fehlt, drücken Sie einfach `1`, um zurück zur Registerkarte **Auswahl** zu springen, markieren Sie die Datei und drücken Sie `Enter`, um die Ausgabe in Echtzeit neu zu generieren.
+Wie viele Tokens fügt das Diagramm hinzu? Ändere nur einen Block, um es herauszufinden.
 
-<img
-  src="/assets/images/tui5.png"
-  alt="Ausgabe‑Registerkarte der Code2Prompt TUI"
-  style="width: 100%;"
-/>
+1. Drücke `2` und `c`. Markiere **Call graph** und drücke die **Leertaste**, um den Block abzuwählen.
+2. Drücke **Enter**. Der Graph verschwindet aus **Output**, die beiden Quelldateien bleiben enthalten.
+3. Drücke `4` und `c`. Ziehe den neuen **Output**-Wert vom ersten ab.
+
+Unser Prompt sinkt von **125 auf 78 Tokens**. Das Diagramm fügt **47 Tokens** hinzu. Die Zeile **Call graph** schätzt 46. Beim Vergleich ganzer Prompts wirken sich auch die Formatierung und Token-Grenzen zwischen den Abschnitten aus.
+
+Drücke außerhalb des Editors und der Suche **Esc**, um die TUI zu beenden. Öffne die gespeicherte Datei `prompt_*.md` im Verzeichnis, aus dem du Code2Prompt gestartet hast. Sie enthält weiterhin den Graphen. Die prüfende Person sieht, wer `total` aufruft, ohne den Testcode zu erhalten.
+
+Für ein eigenes Diagramm der Dateiabhängigkeiten [erstellst du einen Importgraphen mit Mermaid](/de/docs/how_to/import_graph/).

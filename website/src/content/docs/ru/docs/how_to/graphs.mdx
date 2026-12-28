@@ -1,0 +1,141 @@
+---
+title: Как проследить вызовы и импорты
+description: "Выясните, кто вызывает функцию, изучите зависимости между файлами и передайте агенту для программирования граф и нужный исходный код."
+---
+
+import { Card } from "@astrojs/starlight/components";
+
+<Card title="Обзор руководства">
+  Какие файлы от неё зависят? Какие операции приводят к косвенному вызову?
+  Начните с графа импортов, проследите цепочки вызовов до точек входа
+  и передайте агенту только нужные файлы.
+</Card>
+
+## Что понадобится
+
+Версия 4.4.0 на crates.io вышла до появления команды `graph`.
+[Установите Git и Rust](/ru/docs/how_to/install/), затем соберите CLI из Git с
+функцией `entity-map`. Наличие команды `graph` в справке ещё не гарантирует,
+что эта функция включена.
+
+```bash
+cargo install --git https://github.com/mufeedvh/code2prompt \
+  --locked --features entity-map code2prompt
+```
+
+Запускайте примеры в Bash в пустом каталоге. Code2Prompt анализирует три
+файла локально, без запуска Python. Для своего проекта замените `shop`
+на корневой каталог и задавайте пути относительно него.
+
+```bash
+mkdir shop
+cat > shop/prices.py <<'PYTHON'
+def total(items):
+    return sum(items)
+PYTHON
+
+cat > shop/orders.py <<'PYTHON'
+from prices import total
+
+def invoice(items):
+    return total(items)
+
+def checkout(items):
+    return invoice(items)
+PYTHON
+
+cat > shop/test_prices.py <<'PYTHON'
+from prices import total
+
+def test_empty_cart():
+    assert total([]) == 0
+PYTHON
+```
+
+## Найдите файлы, которые импортируют модуль
+
+```bash
+code2prompt graph imports shop
+code2prompt graph imports shop --entry prices.py --reverse -o imports.mmd
+```
+
+Без `--entry` первая команда выводит все внутренние импорты, которые удалось
+разрешить между выбранными файлами. Вторая проходит по входящим рёбрам
+`prices.py` и сохраняет схему в формате Mermaid. Откройте `imports.mmd`
+в программе для просмотра Mermaid. Стрелки ведут от `orders.py` и
+`test_prices.py` к `prices.py`. Даже с `--reverse` они сохраняют своё направление.
+
+## Определите прямые и косвенные вызовы
+
+```bash
+code2prompt graph calls shop --entry total --reverse --depth 1
+code2prompt graph calls shop --entry total --reverse --depth 2
+```
+
+В одном переходе от `total` находятся `invoice` и `test_empty_cart`.
+Через два перехода виден путь, который вы пропустили бы при поиске имени
+`total` в теле функции `checkout`.
+
+```text
+checkout → invoice → total
+test_empty_cart ───→ total
+```
+
+Чтобы проследить вызовы из `checkout`, опустите `--reverse`. Чтобы увидеть
+и тех, кто вызывает `invoice`, и функции, которые вызывает сама `invoice`,
+используйте `--both`.
+
+```bash
+code2prompt graph calls shop --entry checkout --depth 2
+code2prompt graph calls shop --entry invoice --both --depth 1
+```
+
+## Ограничьте граф с учётом размера контекстного окна
+
+`--depth` ограничивает число переходов, а `--limit` задаёт максимальное число
+различных узлов, включая начальный. Для обоих параметров нужен `--entry`.
+Сравните два порядка обхода с одинаковым ограничением в три узла.
+
+```bash
+code2prompt graph calls shop --entry total --reverse --limit 3
+code2prompt graph calls shop --entry total --reverse --limit 3 --dfs
+```
+
+| Обход | Узлы в порядке обнаружения |
+| --- | --- |
+| В ширину (BFS, по умолчанию) | `total`, `invoice`, `test_empty_cart` |
+| В глубину (`--dfs`) | `total`, `invoice`, `checkout` |
+
+Выбирайте BFS для поиска ближайших вызовов или DFS, чтобы пройти дальше по
+одной ветви. В обоих случаях один достижимый узел остаётся за пределами
+результата. CLI сообщает об этом пометкой `(truncated)` в стандартном потоке
+ошибок. Эти ограничения действуют на результат. Чтобы сократить число файлов
+до начала анализа, используйте `--include` или `--exclude`.
+
+## Передайте агенту нужный исходный код
+
+Если имя функции неоднозначно, уточните его с помощью пути, например
+`prices.py::total`, или укажите один из идентификаторов из сообщения об ошибке.
+Здесь мы исключаем тесты из графа, чтобы агент сосредоточился на оформлении заказа.
+
+```bash
+code2prompt graph calls shop --entry prices.py::total --reverse \
+  --exclude "test_*.py" --format json -o callers.json
+code2prompt shop --include "orders.py,prices.py" --output-file context.md
+```
+
+Убедитесь, что в `callers.json` три узла и два ребра, а значение
+`stats.truncated` равно `false`. Узлы содержат пути к файлам и диапазоны строк.
+Вторая команда собирает исходный код двух файлов в `context.md`.
+Приложите оба документа к следующему запросу.
+
+> Проследи, как пустая корзина попадает из `checkout` в `total`.
+> Укажи место каждого вызова и предложи тест, который стоит проверить
+> перед изменением возвращаемого значения.
+
+Даже полный обход охватывает только те связи, которые статический анализ
+выявил в выбранных файлах. Охват зависит от языка. Динамические и неоднозначные
+вызовы могут отсутствовать. Перед удалением кода проверьте исходники и тесты.
+
+Для интерактивного исследования проекта пройдите [урок по TUI](/ru/docs/tutorials/tui/)
+или [пройдите руководство по TUI](/ru/docs/tutorials/tui/).

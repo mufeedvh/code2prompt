@@ -44,6 +44,18 @@ cargo --version
 git --version
 ```
 
+## v5
+
+Rust と Git を用意し、開発版をインストールして、4 ステップの TUI とグラフ機能を試せます。Selection に Imports と Calls が表示されることを確認してください。
+
+```bash
+cargo install --git https://github.com/mufeedvh/code2prompt \
+  --locked --features entity-map code2prompt
+code2prompt --tui
+```
+
+[TUI で最初のプロンプトを作成する](/ja/docs/tutorials/tui/) · [呼び出しグラフとインポートグラフを調べる](/ja/docs/how_to/graphs/)
+
 ## コマンドラインインターフェイス（CLI）👨‍💻
 
 ```bash

@@ -1,0 +1,75 @@
+<svg viewBox="0 0 640 440" aria-hidden="true">
+  <defs>
+    <linearGradient id="metal">
+      <stop stop-color="#5c5b56"/>
+      <stop offset=".49" stop-color="#333331"/>
+      <stop offset=".51" stop-color="#161615"/>
+      <stop offset="1" stop-color="#2d2c2b"/>
+    </linearGradient>
+    <linearGradient id="glass">
+      <stop stop-color="#ff9f52"/>
+      <stop offset=".46" stop-color="#ff590d"/>
+      <stop offset=".52" stop-color="#dc3d00"/>
+      <stop offset="1" stop-color="#ff7920"/>
+    </linearGradient>
+    <linearGradient id="casing">
+      <stop stop-color="#e4e1d8"/>
+      <stop offset=".48" stop-color="#f5f4ee"/>
+      <stop offset=".52" stop-color="#c7c5bb"/>
+      <stop offset="1" stop-color="#e9e7df"/>
+    </linearGradient>
+    <linearGradient id="face" x1="0" y1="0" x2=".75" y2="1">
+      <stop stop-color="#fff"/>
+      <stop offset="1" stop-color="#efede6"/>
+    </linearGradient>
+    <filter id="blur" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="14"/>
+    </filter>
+    <path id="plate" d="M-120 -6 -12 -68 Q0 -75 12 -68 L120 -6 Q130 0 120 6 L12 68 Q0 75 -12 68 L-120 6 Q-130 0 -120 -6Z"/>
+    <path id="rim" d="M-125 0v18q0 4 5 7l108 62q12 7 24 0l108-62q5-3 5-7V0Z"/>
+  </defs>
+  <g fill="none" stroke="#bfbfb5">
+    <path d="M110 62 540 310M110 325 540 77M132 377 518 154M140 164 514 380" stroke-dasharray="4 5"/>
+    <path d="M150 98 309 6Q325 -3 341 6L500 98M184 341 309 413Q325 422 341 413L466 341" opacity=".65"/>
+    <path d="M142 154H178L240 216M142 220H240M142 286H178L240 224M405 220H530"/>
+  </g>
+  <g fill="none" stroke="var(--orange)" stroke-width="2.5">
+    <path class="trace" d="M142 154H178L240 216"/>
+    <path class="trace" d="M142 220H240"/>
+    <path class="trace" d="M142 286H178L240 224"/>
+    <path class="trace" d="M405 220H530"/>
+  </g>
+  <g transform="translate(325 280)">
+    <use href="#plate" y="40" fill="#48372a" opacity=".26" filter="url(#blur)"/>
+    <use href="#rim" fill="url(#metal)" stroke="#22221f"/>
+    <use href="#plate" fill="#41413d" stroke="#262626"/>
+    <use href="#plate" transform="scale(.86)" fill="#242422" stroke="#9c9990"/>
+    {[-1,1].map(side => (
+      <g transform={`scale(${side} 1)`} stroke="#131413" stroke-width="3">
+        {Array.from({length:14}, (_, i) => (
+          <path d={`M${28+i*6} ${65-i*3.45}v9`} />
+        ))}
+      </g>
+    ))}
+  </g>
+  <g class="core" transform="translate(325 211)">
+    <use href="#plate" y="15" fill="#ff5100" filter="url(#blur)" />
+    <use href="#rim" fill="url(#glass)" stroke="#ef6320"/>
+    <use href="#plate" fill="#ff8943" stroke="#ffc695" stroke-width="2"/>
+    <use href="#plate" transform="scale(.85)" fill="#ff5a00" stroke="#ffd6a5"/>
+    <use href="#plate" transform="scale(.7)" fill="#f2540c" stroke="#ffd6a5"/>
+  </g>
+  <g transform="translate(325 140)">
+    <use href="#plate" y="34" fill="#992c00" opacity=".4" filter="url(#blur)"/>
+    <use href="#rim" fill="url(#casing)" stroke="#908f87"/>
+    <use href="#plate" fill="url(#face)" stroke="#908f87"/>
+    <use href="#plate" transform="scale(.91)" fill="none" stroke="white" stroke-width="2"/>
+    <image href="/favicon.svg" x="-64" y="-64" width="128" height="128" transform="scale(1 .58)"/>
+    <circle cx="-92" cy="30" r="3" fill="var(--orange)"/>
+  </g>
+</svg>
+<style>
+  svg { width: 100%; }
+  .trace { stroke-dasharray: 12 6; animation: flow 1.6s linear infinite; }
+  @keyframes flow { to { stroke-dashoffset: -36; } }
+</style>

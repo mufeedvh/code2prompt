@@ -1,0 +1,144 @@
+---
+title: Aufrufe und Importe verfolgen
+description: "Finde heraus, wer eine Funktion aufruft, prüfe Abhängigkeiten zwischen Dateien und gib einem Coding-Agenten den Graphen und den passenden Quellcode."
+---
+
+import { Card } from "@astrojs/starlight/components";
+
+<Card title="Überblick zum Guide">
+  Welche Dateien hängen von ihr ab? Welche Abläufe führen indirekt zu einem Aufruf?
+  Beginne mit dem Importgraphen, verfolge die Aufrufe bis zu den Einstiegspunkten
+  zurück und gib deinem Coding-Agenten nur die relevanten Dateien.
+</Card>
+
+## Voraussetzungen
+
+Die auf crates.io veröffentlichte Version 4.4.0 enthält `graph` noch nicht.
+[Installiere Git und Rust](/de/docs/how_to/install/) und kompiliere die CLI aus Git
+mit dem Feature `entity-map`. Der Eintrag `graph` in der Hilfe allein belegt
+nicht, dass das Feature aktiviert ist.
+
+```bash
+cargo install --git https://github.com/mufeedvh/code2prompt \
+  --locked --features entity-map code2prompt
+```
+
+Führe die Beispiele mit Bash in einem leeren Verzeichnis aus. Code2Prompt
+analysiert die drei Dateien lokal, ohne Python auszuführen. Ersetze für
+dein eigenes Projekt `shop` durch das Stammverzeichnis und gib alle Pfade
+relativ dazu an.
+
+```bash
+mkdir shop
+cat > shop/prices.py <<'PYTHON'
+def total(items):
+    return sum(items)
+PYTHON
+
+cat > shop/orders.py <<'PYTHON'
+from prices import total
+
+def invoice(items):
+    return total(items)
+
+def checkout(items):
+    return invoice(items)
+PYTHON
+
+cat > shop/test_prices.py <<'PYTHON'
+from prices import total
+
+def test_empty_cart():
+    assert total([]) == 0
+PYTHON
+```
+
+## Dateien finden, die ein Modul importieren
+
+```bash
+code2prompt graph imports shop
+code2prompt graph imports shop --entry prices.py --reverse -o imports.mmd
+```
+
+Ohne `--entry` zeigt der erste Befehl alle aufgelösten internen Importe
+zwischen den ausgewählten Dateien an. Der zweite verfolgt die eingehenden
+Kanten von `prices.py` und speichert ein Mermaid-Diagramm. Öffne `imports.mmd`
+in einem Mermaid-Viewer. Die Pfeile zeigen von `orders.py` und `test_prices.py`
+auf `prices.py`. Auch mit `--reverse` behalten sie ihre ursprüngliche Richtung.
+
+## Direkte und indirekte Aufrufer finden
+
+```bash
+code2prompt graph calls shop --entry total --reverse --depth 1
+code2prompt graph calls shop --entry total --reverse --depth 2
+```
+
+Nach einem Schritt siehst du `invoice` und `test_empty_cart`. Der zweite
+Schritt zeigt einen Pfad, den eine Suche nach dem Namen `total` im
+Funktionskörper von `checkout` übersehen würde.
+
+```text
+checkout → invoice → total
+test_empty_cart ───→ total
+```
+
+Um Aufrufe ab `checkout` zu verfolgen, lass `--reverse` weg. Mit `--both`
+siehst du sowohl die Aufrufer von `invoice` als auch die Funktionen,
+die `invoice` selbst aufruft.
+
+```bash
+code2prompt graph calls shop --entry checkout --depth 2
+code2prompt graph calls shop --entry invoice --both --depth 1
+```
+
+## Den Graphen an das Kontextfenster anpassen
+
+`--depth` begrenzt die Anzahl der Schritte. `--limit` begrenzt die Anzahl
+verschiedener Knoten einschließlich des Startknotens. Beide Optionen setzen
+`--entry` voraus. Vergleiche zwei Suchverfahren mit derselben Grenze von
+drei Knoten.
+
+```bash
+code2prompt graph calls shop --entry total --reverse --limit 3
+code2prompt graph calls shop --entry total --reverse --limit 3 --dfs
+```
+
+| Suchverfahren | Knoten in der Reihenfolge ihrer Entdeckung |
+| --- | --- |
+| Breitensuche (BFS, Standard) | `total`, `invoice`, `test_empty_cart` |
+| Tiefensuche (`--dfs`) | `total`, `invoice`, `checkout` |
+
+Mit BFS findest du nahe Aufrufer, mit DFS folgst du einem Zweig weiter.
+Beide Abfragen lassen einen erreichbaren Knoten aus. Die CLI zeigt das
+mit `(truncated)` auf der Standardfehlerausgabe an. Diese Grenzen gelten
+für das Ergebnis. Mit `--include` oder `--exclude` kannst du schon vor der
+Analyse die Anzahl der Dateien reduzieren.
+
+## Dem Coding-Agenten den passenden Quellcode geben
+
+Bei mehrdeutigen Funktionsnamen gib den Pfad an, etwa `prices.py::total`,
+oder verwende eine der IDs aus der Fehlermeldung. Hier schließen wir Tests
+aus, damit sich der Agent auf den Bestellvorgang konzentrieren kann.
+
+```bash
+code2prompt graph calls shop --entry prices.py::total --reverse \
+  --exclude "test_*.py" --format json -o callers.json
+code2prompt shop --include "orders.py,prices.py" --output-file context.md
+```
+
+Prüfe, ob `callers.json` drei Knoten und zwei Kanten enthält und ob
+`stats.truncated` auf `false` steht. Die Knoten enthalten Dateipfade und
+Zeilenbereiche. Der zweite Befehl schreibt den Quellcode der beiden Dateien
+in `context.md`. Hänge beide Dokumente an diese Anfrage an.
+
+> Verfolge, wie ein leerer Warenkorb von `checkout` zu `total` gelangt.
+> Nenne jede Aufrufstelle und schlage einen Test vor, den wir vor einer
+> Änderung des Rückgabewerts prüfen sollten.
+
+Auch eine vollständige Suche erfasst nur die Beziehungen, die die statische
+Analyse in den ausgewählten Dateien auflösen konnte. Die Abdeckung hängt
+von der Sprache ab. Dynamische oder mehrdeutige Aufrufe können fehlen.
+Prüfe daher Quellcode und Tests, bevor du Code entfernst.
+
+Für die interaktive Erkundung kannst du das [TUI-Tutorial](/de/docs/tutorials/tui/)
+durcharbeiten oder [das TUI-Tutorial durcharbeiten](/de/docs/tutorials/tui/).

@@ -1,20 +1,42 @@
 ---
-import BaseLayout from "../layouts/BaseLayout.astro";
 import Header from "../components/Header.astro";
-import SectionZero from "../components/Section0.astro";
-import SectionOne from "../components/Section1.astro";
-import SectionTwo from "../components/Section2.astro";
-import SectionThree from "../components/Section3.astro";
-import SectionFour from "../components/Section4.astro";
+import ContextDemo from "../components/ContextDemo.astro";
+import Workflow from "../components/Workflow.astro";
+import Recording from "../components/Recording.astro";
+import Integrations from "../components/Integrations.astro";
 import Footer from "../components/Footer.astro";
+import "../styles/home.css";
+
+const title = "Code2Prompt — Codebase context for coding agents";
+const description = "Turn a repository into a focused prompt for your coding agent. Select files, trace dependencies and check token usage locally with Code2Prompt.";
+const url = new URL("/", Astro.site);
 ---
 
-<BaseLayout>
-  <Header />
-  <SectionZero />
-  <SectionTwo />
-  <SectionOne />
-  <SectionThree />
-  <SectionFour />
-  <Footer />
-</BaseLayout>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content={url} />
+    <meta property="og:image" content={new URL("/favicon.svg", url)} />
+    <link rel="canonical" href={url} />
+    <link rel="icon" href="/favicon.svg" />
+    <link rel="sitemap" href="/sitemap-index.xml" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <Header />
+    <main id="main">
+      <ContextDemo />
+      <Integrations />
+      <Workflow />
+      <Recording />
+    </main>
+    <Footer />
+  </body>
+</html>

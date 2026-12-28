@@ -16,6 +16,14 @@ import { passthroughImageService } from "astro/config";
 export default defineConfig({
   site: "https://code2prompt.dev",
   redirects: {
+    "/docs/how_to/tui": "/docs/tutorials/tui/",
+    "/de/docs/how_to/tui": "/de/docs/tutorials/tui/",
+    "/es/docs/how_to/tui": "/es/docs/tutorials/tui/",
+    "/fr/docs/how_to/tui": "/fr/docs/tutorials/tui/",
+    "/ja/docs/how_to/tui": "/ja/docs/tutorials/tui/",
+    "/ru/docs/how_to/tui": "/ru/docs/tutorials/tui/",
+    "/zh/docs/how_to/tui": "/zh/docs/tutorials/tui/",
+    "/docs/learn/templates": "/docs/tutorials/learn_templates/",
     "/fr": "/",
     "/de": "/",
     "/es": "/",
@@ -116,8 +124,16 @@ export default defineConfig({
                   link: "docs/tutorials/configuration"
                 },
                 {
-                  label: "Learn TUI",
-                  link: "docs/tutorials/tui"
+                  label: "Build your first prompt in the TUI",
+                  translations: {
+                    fr: "Créer votre premier prompt dans la TUI",
+                    de: "Den ersten Prompt in der TUI erstellen",
+                    es: "Crea tu primer prompt en la TUI",
+                    zh: "在 TUI 中创建第一个提示词",
+                    ja: "TUI で最初のプロンプトを作成する",
+                    ru: "Создать первый промпт в TUI",
+                  },
+                  link: "docs/tutorials/tui",
                 }
               ],
             },
@@ -155,6 +171,30 @@ export default defineConfig({
                   link: "docs/how_to/install_skill",
                 },
                 { label: "Basic Usage", link: "docs/how_to/cli" },
+                {
+                  label: "Trace calls and imports",
+                  translations: {
+                    fr: "Explorer les appels et les imports",
+                    de: "Aufrufe und Importe nachverfolgen",
+                    es: "Rastrea llamadas e importaciones",
+                    zh: "追踪调用与导入关系",
+                    ja: "呼び出しとインポートを追跡する",
+                    ru: "Отслеживать вызовы и импорты",
+                  },
+                  link: "docs/how_to/graphs",
+                },
+                {
+                  label: "How to gather an import graph",
+                  translations: {
+                    fr: "Générer un graphe d’imports",
+                    de: "Einen Importgraphen erstellen",
+                    es: "Cómo generar un grafo de importaciones",
+                    zh: "生成导入关系图",
+                    ja: "インポートグラフを生成する",
+                    ru: "Как построить граф импортов",
+                  },
+                  link: "docs/how_to/import_graph",
+                },
                 { label: "Configuration File", link: "docs/how_to/config" },
                 { label: "Use with SSH", link: "docs/how_to/ssh" },
               ],

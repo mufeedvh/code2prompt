@@ -1,0 +1,42 @@
+---
+import SelectionArt from "./SelectionArt.astro";
+import PromptSheet from "./PromptSheet.astro";
+import TokenChart from "./TokenChart.astro";
+
+interface Props { view: string }
+const { view } = Astro.props;
+const layers = [
+  ["Git diff", "M-31 0h21 M12 0h20 M22 -10v20"],
+  ["Call graph", "M-30 -12V0H30V-12 M0 0V20 M-36 -24h12v12h-12z M24 -24h12v12h-12z M-6 20h12v12h-12z"],
+  ["Import graph", "M-28 -20h19v40h-19z M10 -20h19v40H10z M-9 0h19 M3 -7l7 7-7 7"],
+  ["Entity map", "M-26 -20h8 M-26 0h8 M-26 20h8 M-6 -20h32 M-6 0h32 M-6 20h32"],
+  ["File contents", "M-18 -16 -36 0 -18 16 M18 -16 36 0 18 16 M8 -24 -8 24"],
+  ["Directory tree", "M-29 -23h23l9 10h28v36h-60z M-29 -4h60"],
+];
+---
+<svg viewBox="0 0 640 460" role="img" aria-label={view === "Blocks" ? layers.map(([label]) => label).reverse().join(", ") : view}>
+  <g class="draft" fill="none" stroke="#aaa99e" stroke-width=".8">
+    {[-2,-1,0,1,2].map(i => (
+      <path d={`M40 ${70 + i*77}l560 320 M600 ${70 + i*77}l-560 320`} />
+    ))}
+  </g>
+  {["Files", "Import graph", "Call graph"].includes(view) && <SelectionArt view={view}/>}
+  {view === "Blocks" && layers.map(([label, icon], i) => (
+    <g transform={`translate(196 ${388 - i * 63})`}>
+      <g class="layer" style={`--offset: ${(i - 2.5) * 45}px`}>
+        <g transform="scale(1.12 .72)">
+          <use href="#plate" y="24" fill={i === 3 ? "#ff6300" : "#000"} filter="url(#blur)" opacity=".55"/>
+          <use href="#rim" fill={i === 3 ? "url(#glass)" : "url(#casing)"}/>
+          <use href="#plate" fill={i === 3 ? "#ff803c" : "url(#face)"} stroke="#ffebd4"/>
+          <use href="#plate" transform="scale(.85)" stroke={i === 3 ? "#ffe2b2" : "#c7c4bc"} fill="none"/>
+          <path d={icon} stroke="#2b2925" fill="none" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" transform="matrix(.88 .5 -.88 .5 0 23)"/>
+        </g>
+        <path class="leader" d={`M117 0H154L187 ${(i - 2.5) * 3}h15`} stroke="#a79d90" fill="none"/>
+        <circle cx="117" r="4" fill="#ff671f" stroke="#fff1df"/>
+      </g>
+      <text class="annotation" x="214" y={8 + (i - 2.5) * 3}>{label}</text>
+    </g>
+  ))}
+  {["Custom template", "Markdown", "XML", "JSON"].includes(view) && <PromptSheet view={view}/>}
+  {["Directory", "Extension"].includes(view) && <TokenChart view={view}/>}
+</svg>

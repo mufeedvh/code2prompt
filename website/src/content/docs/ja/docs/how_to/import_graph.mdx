@@ -1,0 +1,70 @@
+---
+title: インポートグラフを作成する
+description: "Code2Prompt CLI でプロジェクト内のインポートを出力し、Mermaid フローチャートを SVG として描画します。"
+---
+
+import { Card } from "@astrojs/starlight/components";
+
+<Card title="ガイドの概要">
+  どのファイルが別のファイルをインポートしているかを図にします。Mermaid の記述を `imports.mmd` に保存し、ローカルで `imports.svg` に変換すると、ブラウザーやプルリクエスト、プロジェクトのドキュメントに表示できます。
+</Card>
+
+## 事前準備
+
+- [entity-map 機能付きで Code2Prompt をインストールします](/ja/docs/how_to/install/#v5)。コード解析にはこの機能が必要です。
+- `mmdc` コマンドを使えるように [Mermaid CLI](https://github.com/mermaid-js/mermaid-cli) をインストールします。Node.js と npm がある場合は `npm install -g @mermaid-js/mermaid-cli` を実行します。
+- 内部インポートのあるプロジェクトを使います。以下のコマンドでは[TUI チュートリアルのショップ](/ja/docs/tutorials/tui/)を使います。自分のプロジェクトでは `shop` をルートへのパスに置き換えてください。
+
+## グラフを出力する
+
+プロジェクトを含む**親ディレクトリ**から次のコマンドを実行します。
+
+```bash
+code2prompt graph imports shop --format mermaid -o imports.mmd
+```
+
+Code2Prompt は Mermaid フローチャートを `imports.mmd` に書き込みます。ショップでは、CLI にノード5個、エッジ2個と表示されます。ファイルを開き、矢印を含む2行を確認します。
+
+```text
+flowchart TD
+    n0["README.md"]
+    n1["orders.py"]
+    n2["prices.py"]
+    n3["store.json"]
+    n4["test_prices.py"]
+    n1 --> n2
+    n4 --> n2
+```
+
+矢印はインポートを含むファイルから、インポートされたファイルへ向かいます。解析対象のファイル内で Code2Prompt が解決できる内部インポートだけが表示されます。
+
+## 図を描画する
+
+同じディレクトリで Mermaid CLI を実行します。
+
+```bash
+mmdc -i imports.mmd -o imports.svg
+```
+
+ブラウザーで `imports.svg` を開きます。`orders.py` と `test_prices.py` から `prices.py` へ矢印が伸びます。`README.md` と `store.json` も単独のノードとして表示されます。
+
+![orders.py と test_prices.py が prices.py をインポートする Mermaid 図](/assets/images/shop-imports.svg)
+
+Mermaid に対応する Markdown 文書では、`imports.mmd` の内容を `mermaid` と指定したコードブロックに貼り付けることもできます。
+
+## 1つのモジュールに絞る
+
+図全体が読みにくいときは、ファイルを1つ指定し、直接のインポート元だけを残します。エントリのパスはプロジェクトのルートからの相対パスです。
+
+```bash
+code2prompt graph imports shop --entry prices.py --reverse --depth 1 -o importers.mmd
+mmdc -i importers.mmd -o importers.svg
+```
+
+`importers.svg` を開きます。3ファイルだけが表示されます。`--reverse` はたどるファイルを変えますが、矢印は元のインポート方向を保つため、2本とも `prices.py` を指します。
+
+![2つのインポート元と prices.py だけのグラフ](/assets/images/shop-importers.svg)
+
+エントリのファイルがインポートする先を見るには `--reverse` を外します。
+
+関数まで依存関係をたどるには、[呼び出しグラフとインポートグラフを調べます](/ja/docs/how_to/graphs/)。

@@ -10,7 +10,7 @@ import { Card, Steps, Aside, Tabs, TabItem } from "@astrojs/starlight/components
 
 ## 前置条件
 
-确保已安装 `code2prompt`。如果尚未安装，请参阅 [安装指南](/docs/how_to/install)。了解 [TOML 语法](https://toml.io/en/) 会有帮助，但不是必需的。
+确保已安装 `code2prompt`。如果尚未安装，请参阅 [安装指南](/zh/docs/how_to/install/#v5)。了解 [TOML 语法](https://toml.io/en/) 会有帮助，但不是必需的。
 
 ## 什么是 `.c2pconfig`？
 
@@ -52,9 +52,12 @@ author = "Developer"
 | `full_directory_tree` | Boolean | 即使是被排除的文件也生成完整目录树 |
 | `output_format` | String | `markdown`, `json`, `xml` |
 | `sort_method` | String | `name_asc`, `name_desc`, `date_asc`, `date_desc` |
+| `max_file_size` | Integer | 提示词中每个文件的字节上限（默认 10 MiB）。设为 `0` 可取消限制。命令行参数 `--max-file-size` 优先。 |
 | `encoding` | String | Tokenizer: `cl100k`, `p50k`, `o200k` |
 | `diff_enabled` | Boolean | 包含 Git diff（HEAD 与 Index） |
 | `token_map_enabled` | Boolean | 显示 token 使用的层次图 |
+
+如果无法读取或解析本地配置，CLI 会向 stderr 输出警告并尝试全局配置，最后使用默认值。去掉 `--quiet` 即可查看警告。
 
 ## 实施步骤
 

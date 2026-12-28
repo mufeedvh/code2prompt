@@ -10,7 +10,7 @@ import { Card, Steps, Aside, Tabs, TabItem } from "@astrojs/starlight/components
 
 ## Предварительные требования
 
-Убедитесь, что `code2prompt` установлен. Если нет, см. [руководство по установке](/docs/how_to/install). Знание синтаксиса TOML полезно, но не обязательно.
+Убедитесь, что `code2prompt` установлен. Если нет, см. [руководство по установке](/ru/docs/how_to/install/#v5). Знание синтаксиса TOML полезно, но не обязательно.
 
 ## Что такое `.c2pconfig`?
 
@@ -50,9 +50,12 @@ author = "Developer"
 | `full_directory_tree` | Boolean | Генерировать полный дерево даже для исключённых файлов |
 | `output_format` | String | `markdown`, `json`, `xml` |
 | `sort_method` | String | `name_asc`, `name_desc`, `date_asc`, `date_desc` |
+| `max_file_size` | Integer | Лимит в байтах для каждого файла в промпте (по умолчанию 10 МиБ). Значение `0` отключает ограничение. Параметр `--max-file-size` имеет приоритет. |
 | `encoding` | String | Токенизатор: `cl100k`, `p50k`, `o200k` |
 | `diff_enabled` | Boolean | Включать Git‑diff (HEAD vs Index) |
 | `token_map_enabled` | Boolean | Показать карту использования токенов |
+
+Если CLI не может прочитать или разобрать локальную конфигурацию, он выводит предупреждение в stderr и пробует глобальную. Если и она недоступна, используются значения по умолчанию. Чтобы увидеть предупреждения, уберите `--quiet`.
 
 ## Пошаговое внедрение
 

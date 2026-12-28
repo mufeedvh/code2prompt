@@ -1,0 +1,128 @@
+---
+title: 追踪函数调用与文件导入
+description: "找出调用某个函数的代码，查看文件之间的依赖关系，并将关系图和相关源码交给编程智能体。"
+---
+
+import { Card } from "@astrojs/starlight/components";
+
+<Card title="指南概览">
+  哪些文件依赖这个函数？哪些操作会间接调用它？先用导入图定位文件，
+  再沿调用图回溯到入口，最后只把相关文件交给编程智能体。
+</Card>
+
+## 准备工作
+
+crates.io 上发布的 4.4.0 版还没有 `graph` 命令。[安装 Git 和 Rust](/zh/docs/how_to/install/) 后，
+从 Git 源码构建 CLI 并启用 `entity-map`。仅凭帮助中列出了 `graph`，无法确定构建时是否启用了该功能。
+
+```bash
+cargo install --git https://github.com/mufeedvh/code2prompt \
+  --locked --features entity-map code2prompt
+```
+
+在空目录下用 Bash 运行示例。Code2Prompt 在本地静态分析这三个文件，无需运行 Python。
+分析自己的项目时，把 `shop` 换成项目根目录，并使用相对于该目录的路径。
+
+```bash
+mkdir shop
+cat > shop/prices.py <<'PYTHON'
+def total(items):
+    return sum(items)
+PYTHON
+
+cat > shop/orders.py <<'PYTHON'
+from prices import total
+
+def invoice(items):
+    return total(items)
+
+def checkout(items):
+    return invoice(items)
+PYTHON
+
+cat > shop/test_prices.py <<'PYTHON'
+from prices import total
+
+def test_empty_cart():
+    assert total([]) == 0
+PYTHON
+```
+
+## 查找导入某个模块的文件
+
+```bash
+code2prompt graph imports shop
+code2prompt graph imports shop --entry prices.py --reverse -o imports.mmd
+```
+
+第一条命令省略了 `--entry`，会输出所选文件之间能解析出的全部内部导入关系。
+第二条命令沿着指向 `prices.py` 的边回溯，并保存为 Mermaid 流程图。
+用 Mermaid 查看器打开 `imports.mmd`，可以看到 `orders.py` 和 `test_prices.py`
+都指向 `prices.py`。即使指定 `--reverse`，图中箭头的方向也保持不变。
+
+## 找出直接和间接调用者
+
+```bash
+code2prompt graph calls shop --entry total --reverse --depth 1
+code2prompt graph calls shop --entry total --reverse --depth 2
+```
+
+从 `total` 回溯一跳，可以找到 `invoice` 和 `test_empty_cart`。
+回溯两跳，就能发现一条仅在 `checkout` 函数体中搜索 `total` 时容易遗漏的路径。
+
+```text
+checkout → invoice → total
+test_empty_cart ───→ total
+```
+
+要从 `checkout` 开始追踪它调用了哪些函数，省略 `--reverse`。
+要同时查看谁调用了 `invoice` 以及它调用了谁，使用 `--both`。
+
+```bash
+code2prompt graph calls shop --entry checkout --depth 2
+code2prompt graph calls shop --entry invoice --both --depth 1
+```
+
+## 控制图的大小以适应上下文窗口
+
+`--depth` 限制跳数。`--limit` 限制不同节点的总数，起点也计算在内。
+两个选项都要求指定 `--entry`。以下两次查询都限制为三个节点，只有遍历顺序不同。
+
+```bash
+code2prompt graph calls shop --entry total --reverse --limit 3
+code2prompt graph calls shop --entry total --reverse --limit 3 --dfs
+```
+
+| 遍历方式 | 按发现顺序排列的节点 |
+| --- | --- |
+| 广度优先（BFS，默认） | `total`、`invoice`、`test_empty_cart` |
+| 深度优先（`--dfs`） | `total`、`invoice`、`checkout` |
+
+想先看邻近的调用者，选 BFS。想沿一条分支深入，选 DFS。
+两次查询都遗漏了一个可达节点，因此 CLI 会在标准错误流中显示 `(truncated)`。
+这些限制控制返回结果的大小。若要在分析前缩小文件范围，请用 `--include` 或 `--exclude`。
+
+## 将相关源码交给编程智能体
+
+遇到同名函数时，可以用路径限定函数名，例如 `prices.py::total`，
+也可以直接使用错误消息中列出的候选 ID。这里排除测试文件，让智能体专注于结账流程。
+
+```bash
+code2prompt graph calls shop --entry prices.py::total --reverse \
+  --exclude "test_*.py" --format json -o callers.json
+code2prompt shop --include "orders.py,prices.py" --output-file context.md
+```
+
+确认 `callers.json` 包含三个节点和两条边，且 `stats.truncated` 为 `false`。
+节点包含文件路径和起止行号。第二条命令将两个文件的源码写入 `context.md`。
+将这两份文档作为附件，向智能体提出以下请求。
+
+> 追踪空购物车从 `checkout` 到 `total` 的调用路径。标出每处调用的位置，
+> 并建议在修改返回值之前应检查哪个测试。
+
+即使遍历完整，也只能看到静态分析在所选文件中解析出的关系。
+不同语言的分析覆盖范围有所差异，动态调用或目标不明确的调用可能被遗漏。
+删除代码前，请先核对源码和测试。
+
+若想交互式探索项目，可以阅读 [TUI 教程](/zh/docs/tutorials/tui/)，
+或阅读 [TUI 教程](/zh/docs/tutorials/tui/)。

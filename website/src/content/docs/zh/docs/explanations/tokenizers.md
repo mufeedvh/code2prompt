@@ -7,10 +7,12 @@ description: 了解分词以及 Code2Prompt 如何为大型语言模型处理文
 
 ---
 
-报告的 token 数是**估算值**：Code2Prompt 在处理文件并按需添加行号后，
+**CLI** — 报告的 token 数是**估算值**：Code2Prompt 在处理文件并按需添加行号后，
 并行统计各文件的 token 数，再加上模板的估算开销。最终提示词不会被整体重新分词。
 片段边界和模板转换可能使实际数量不同，因此估算值并不是保证的上限。
 数值字段 `token_count` 保留原名，不包含 JSON 外层结构和序列化时的转义开销。
+
+在 v5 的 TUI 中，**Analysis** 使用所选分词器统计完整输出的 token 数，包括 JSON 外层结构。各组件的计数为估算值。
 
 ## 什么是 Tokenizer？
 
@@ -35,7 +37,7 @@ Tokenizer 将原始文本转换为 tokens，这些是语言模型处理输入的
 |`p50k`| `p50k_base`             | 代码模型，`text-davinci-002`，`text-davinci-003`                       |
 |`p50k_edit`| `p50k_edit`             | 用于编辑模型，如 `text-davinci-edit-001`，`code-davinci-edit-001` |
 |`r50k`| `r50k_base`（或 `gpt2`） | GPT-3 模型，如 `davinci`                                               |
-|`gpt2`| `o200k_base`            | GPT-4o 模型                                                             |
+|`o200k`| `o200k_base`            | GPT-4o 模型                                                             |
 
 有关不同 tokenizer 的更多上下文，请参阅 [OpenAI Cookbook](https://github.com/openai/openai-cookbook/blob/66b988407d8d13cad5060a881dc8c892141f2d5c/examples/How_to_count_tokens_with_tiktoken.ipynb)
 
