@@ -262,16 +262,20 @@ fn expand_comma_separated_patterns(patterns: &[String]) -> Vec<String> {
     let mut expanded = Vec::new();
 
     for pattern in patterns {
-        // If the pattern contains braces, don't split on commas (preserve brace expansion)
-        if pattern.contains('{') && pattern.contains('}') {
-            expanded.push(pattern.clone());
-        } else {
-            // Split on commas for regular patterns
-            for part in pattern.split(',') {
-                let trimmed = part.trim();
-                if !trimmed.is_empty() {
-                    expanded.push(trimmed.to_string());
-                }
+        // Split on commas, except those inside braces (`*.{js,ts}`)
+        let mut depth = 0usize;
+        let parts = pattern.split(|c: char| {
+            match c {
+                '{' => depth += 1,
+                '}' => depth = depth.saturating_sub(1),
+                _ => {}
+            }
+            c == ',' && depth == 0
+        });
+        for part in parts {
+            let trimmed = part.trim();
+            if !trimmed.is_empty() {
+                expanded.push(trimmed.to_string());
             }
         }
     }

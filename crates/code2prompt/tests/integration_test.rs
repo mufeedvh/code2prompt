@@ -22,7 +22,9 @@ fn test_file_filtering(
         ("include_files", vec!["--include=**/foo.py,**/bar.py"], vec!["foo.py", "content foo.py", "bar.py", "content bar.py"], vec!["lowercase/baz.py", "content baz.py"]),
         ("include_folders", vec!["--include=**/lowercase/**"], vec!["foo.py", "content foo.py", "baz.py", "content baz.py"], vec!["uppercase/FOO"]),
         ("exclude_files", vec!["--exclude=**/foo.py,**/bar.py"], vec!["baz.py", "content baz.py"], vec!["lowercase/foo.py", "content foo.py", "lowercase/bar.py", "content bar.py"]),
-        ("exclude_folders", vec!["--exclude=**/uppercase/**"], vec!["foo.py", "content foo.py", "baz.py", "content baz.py"], vec!["CONTENT FOO.py"])
+        ("exclude_folders", vec!["--exclude=**/uppercase/**"], vec!["foo.py", "content foo.py", "baz.py", "content baz.py"], vec!["CONTENT FOO.py"]),
+        ("include_braces_in_list", vec!["--include=**/{foo,bar}.py,**/baz.py"], vec!["content foo.py", "content bar.py", "content baz.py"], vec!["content qux.txt"]),
+        ("exclude_braces_in_list", vec!["--exclude=**/{foo,bar}.py,**/*.txt"], vec!["content baz.py"], vec!["content foo.py", "content bar.py", "content qux.txt"])
     )]
     test_case: (&str, Vec<&str>, Vec<&str>, Vec<&str>),
 ) {
