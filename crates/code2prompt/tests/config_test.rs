@@ -34,6 +34,7 @@ log_branches = ["v1.0.0", "v1.1.0"]
 template_name = "default"
 template_str = ""
 token_map_enabled = true
+max_file_size = 2048
 
 [user_variables]
 project = "code2prompt"
@@ -94,6 +95,8 @@ include_markdown = false
     let core = config.to_code2prompt_config();
     assert_eq!(core.processors.ipynb.max_code_cells, 10);
     assert!(core.processors.ipynb.include_outputs);
+    assert_eq!(config.max_file_size, Some(2048));
+    assert_eq!(core.max_file_size, Some(2048));
 }
 
 /// Test TOML config export functionality
@@ -117,6 +120,27 @@ fn test_toml_config_export() {
     assert!(toml_str.contains("include_patterns = [\"*.rs\"]"));
     assert!(toml_str.contains("exclude_patterns = [\"target\"]"));
     assert!(toml_str.contains("line_numbers = true"));
+    assert!(toml_str.contains("max_file_size = 10485760"));
+
+    let unlimited = Code2PromptConfig::builder()
+        .path("./test")
+        .max_file_size(None)
+        .build()
+        .unwrap();
+    let unlimited_toml = export_config_to_toml(&unlimited).expect("Should export unlimited config");
+    assert!(unlimited_toml.contains("max_file_size = 0"));
+    let parsed = code2prompt_core::configuration::TomlConfig::from_toml_str(&unlimited_toml)
+        .expect("Should parse exported TOML");
+    assert_eq!(parsed.to_code2prompt_config().max_file_size, None);
+
+    let zero_cap = Code2PromptConfig::builder()
+        .path("./test")
+        .max_file_size(Some(0))
+        .build()
+        .unwrap();
+    let err = export_config_to_toml(&zero_cap)
+        .expect_err("Should reject max_file_size = Some(0) that TOML cannot represent");
+    assert!(err.to_string().contains("Some(0)"));
 }
 
 /// Test local config file loading
@@ -355,4 +379,81 @@ fn test_cli_args_message() {
         .assert()
         .success()
         .stderr(contains("[i] Using default configuration")); // Now always loads config first
+}
+
+#[test]
+fn test_cli_max_file_size_overrides_config_and_zero_disables() {
+    let temp_dir = TempDir::new().expect("Should create temp dir");
+    fs::write(
+        temp_dir.path().join(".c2pconfig"),
+        "default_output = \"stdout\"\nmax_file_size = 4\n",
+    )
+    .expect("Should write config file");
+    fs::write(temp_dir.path().join("tiny.txt"), "aaaa").expect("Should write tiny file");
+    fs::write(temp_dir.path().join("bigger.txt"), "bbbbb").expect("Should write bigger file");
+
+    // Config limit (4 bytes) keeps tiny.txt and skips bigger.txt
+    assert_cmd::cargo::cargo_bin_cmd!("code2prompt")
+        .current_dir(temp_dir.path())
+        .arg(".")
+        .assert()
+        .success()
+        .stdout(contains("aaaa"))
+        .stdout(contains("bbbbb").not());
+
+    // CLI override (5 bytes) includes both
+    assert_cmd::cargo::cargo_bin_cmd!("code2prompt")
+        .current_dir(temp_dir.path())
+        .arg(".")
+        .arg("--max-file-size")
+        .arg("5")
+        .assert()
+        .success()
+        .stdout(contains("aaaa"))
+        .stdout(contains("bbbbb"));
+
+    // CLI 0 disables the limit and includes bigger.txt even with config max_file_size = 4
+    assert_cmd::cargo::cargo_bin_cmd!("code2prompt")
+        .current_dir(temp_dir.path())
+        .arg(".")
+        .arg("--max-file-size")
+        .arg("0")
+        .assert()
+        .success()
+        .stdout(contains("aaaa"))
+        .stdout(contains("bbbbb"));
+}
+
+#[test]
+fn test_cli_warns_on_stderr_when_oversized_files_skipped_unless_quiet() {
+    let temp_dir = TempDir::new().expect("Should create temp dir");
+    fs::write(temp_dir.path().join("tiny.txt"), "aaaa").expect("Should write tiny file");
+    fs::write(temp_dir.path().join("big1.txt"), "12345").expect("Should write big1");
+    fs::write(temp_dir.path().join("big2.txt"), "123456").expect("Should write big2");
+
+    assert_cmd::cargo::cargo_bin_cmd!("code2prompt")
+        .current_dir(temp_dir.path())
+        .arg(".")
+        .arg("--max-file-size")
+        .arg("4")
+        .assert()
+        .success()
+        .stdout(contains("aaaa"))
+        .stdout(contains("12345").not())
+        .stdout(contains("Skipped").not())
+        .stderr(contains(
+            "Skipped 2 files exceeding the 4 bytes size limit. Use --max-file-size to override.",
+        ));
+
+    assert_cmd::cargo::cargo_bin_cmd!("code2prompt")
+        .current_dir(temp_dir.path())
+        .arg(".")
+        .arg("--max-file-size")
+        .arg("4")
+        .arg("--quiet")
+        .assert()
+        .success()
+        .stdout(contains("aaaa"))
+        .stdout(contains("12345").not())
+        .stderr(contains("Skipped").not());
 }

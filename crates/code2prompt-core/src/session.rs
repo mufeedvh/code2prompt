@@ -13,7 +13,7 @@ use crate::entity_map::FileCodeMap;
 use crate::git::{
     get_git_diff, get_git_diff_between_branches, get_git_diff_file_paths, get_git_log,
 };
-use crate::path::{FileEntry, display_name, traverse_directory, wrap_code_block};
+use crate::path::{FileEntry, display_name, traverse_directory_with_stats, wrap_code_block};
 use crate::selection::SelectionEngine;
 use crate::template::{OutputFormat, handlebars_setup, render_template};
 use crate::tokenizer::{TokenizerType, count_tokens};
@@ -71,6 +71,7 @@ pub struct SessionData {
     pub git_diff: Option<String>,
     pub git_diff_branch: Option<String>,
     pub git_log_branch: Option<String>,
+    pub skipped_oversized_files: usize,
 }
 
 /// Represents a transient, zero-copy data view for template rendering
@@ -292,13 +293,15 @@ impl Code2PromptSession {
         self.config.validate_features()?;
 
         self.refresh_diff_files();
-        let (tree, files) = traverse_directory(&self.config, Some(&mut self.selection_engine))
-            .with_context(|| "Failed to traverse directory")?;
+        let (tree, files, stats) =
+            traverse_directory_with_stats(&self.config, Some(&mut self.selection_engine))
+                .with_context(|| "Failed to traverse directory")?;
 
         // Store absolute_code_path as Single Source of Truth
         self.data.absolute_code_path = Some(display_name(&self.config.path));
         self.data.source_tree = Some(tree);
         self.data.files = Some(Arc::new(files));
+        self.data.skipped_oversized_files = stats.skipped_oversized_files;
 
         Ok(())
     }

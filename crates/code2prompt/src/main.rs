@@ -13,7 +13,7 @@ use args::Cli;
 use clap::Parser;
 use code2prompt::{display_token_map, model, utils};
 use code2prompt_core::analysis::TokenMapOptions;
-use code2prompt_core::configuration::OutputDestination;
+use code2prompt_core::configuration::{DEFAULT_MAX_FILE_SIZE, OutputDestination};
 use code2prompt_core::session::{Code2PromptSession, RenderedPrompt};
 use code2prompt_core::template::write_to_file;
 use colored::*;
@@ -114,6 +114,23 @@ fn gather_session_data(session: &mut Code2PromptSession, quiet: bool) -> Result<
 
     if let Some(s) = spinner {
         s.finish_with_message("Codebase Traversal Done!".green().to_string());
+    }
+
+    if !quiet && session.data.skipped_oversized_files > 0 {
+        let count = session.data.skipped_oversized_files;
+        let noun = if count == 1 { "file" } else { "files" };
+        let limit_desc = match session.config.max_file_size {
+            Some(DEFAULT_MAX_FILE_SIZE) => "10 MiB".to_string(),
+            Some(limit) => format!("{limit} bytes"),
+            None => "configured".to_string(),
+        };
+        eprintln!(
+            "{} Skipped {} {} exceeding the {} size limit. Use --max-file-size to override.",
+            "[!]".bold().yellow(),
+            count,
+            noun,
+            limit_desc
+        );
     }
 
     Ok(())
