@@ -13,7 +13,7 @@ import { Card, Steps, Aside, Tabs, TabItem } from "@astrojs/starlight/components
 
 ## Prerequisites
 
-Ensure you have `code2prompt` installed. If you haven't installed it yet, refer to the [Installation Guide](/docs/how_to/install). Familiarity with [TOML syntax](https://toml.io/en/) is helpful but not required.
+Ensure you have `code2prompt` installed. If you haven't installed it yet, refer to the [Installation Guide](/docs/how_to/install/#v5). Familiarity with [TOML syntax](https://toml.io/en/) is helpful but not required.
 
 ---
 
@@ -62,9 +62,12 @@ The following table describes the keys available in the configuration file.
 | `full_directory_tree` | Boolean | Generate the full tree even for excluded files. |
 | `output_format` | String | `markdown`, `json`, or `xml`. |
 | `sort_method` | String | `name_asc`, `name_desc`, `date_asc`, `date_desc`. |
+| `max_file_size` | Integer | Per-file limit in bytes for prompt contents (10 MiB by default). Set `0` to disable it. The CLI flag `--max-file-size` takes precedence. |
 | `encoding` | String | Tokenizer: `cl100k`, `p50k`, `o200k`. |
 | `diff_enabled` | Boolean | Include git diff (HEAD vs Index). |
 | `token_map_enabled` | Boolean | Display a hierarchical token usage map. |
+
+The CLI warns on stderr if it cannot read or parse a configuration file. It tries the global configuration after a local failure, then uses defaults if needed. Run without `--quiet` to see these warnings.
 
 ---
 
@@ -100,7 +103,7 @@ Follow these steps to integrate a configuration file into your workflow.
         ```
 
 4. **Inject Custom Context**
-        Use the `[user_variables]` section to pass data into your [Handlebars templates](/docs/learn/templates).
+        Use the `[user_variables]` section to pass data into your [Handlebars templates](/docs/tutorials/learn_templates/).
         ```toml
         [user_variables]
         project_goal = "Refactor the authentication module for better security."

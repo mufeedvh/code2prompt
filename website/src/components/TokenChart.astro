@@ -1,0 +1,50 @@
+---
+// File inputs from the example shop, measured with cl100k before formatting.
+const folders = [
+  { name: "src/", files: [["app.py", 31], ["prices.py", 25], ["orders.py", 23], ["cart.py", 17], ["tax.py", 15]] },
+  { name: "tests/", files: [["test_cart.py", 58], ["cart.json", 42]] },
+  { name: "docs/", files: [["checkout.md", 36]] },
+] as const;
+const files = folders.flatMap(folder => [...folder.files]);
+const counts = new Map<string, number>();
+for (const [path, tokens] of files) {
+  const extension = path.slice(path.lastIndexOf("."));
+  counts.set(extension, tokens + (counts.get(extension) ?? 0));
+}
+const total = files.reduce((sum, [, tokens]) => sum + tokens, 0);
+const colors = ["#ff6726", "#ffae68", "#f5e3bf"];
+const { view } = Astro.props;
+---
+<text class="token-total" x="320" y="74">{total} <tspan>file tokens</tspan></text>
+{view === "Directory" ? <>
+  {folders.map(({name, files}, i) => {
+    const count = files.reduce((sum, [, tokens]) => sum + tokens, 0);
+    return (
+      <g transform={`translate(53 ${132 + i * 101})`}>
+        <path d="M1 -19h15l6 6h19v26H1Z" fill={colors[i]} stroke="#fff1df" stroke-width="1.5"/>
+        <text class="annotation" x="60" y="7">{name}</text>
+        <text class="count" x="532" y="7">{count}</text>
+        <rect y="24" width="532" height="31" rx="6" fill="#ffffff10"/>
+        <g class="bar" style={`--delay: ${i * .12}s`}>
+          {files.map(([, tokens], index) => {
+            const before = files.slice(0, index).reduce((sum, [, n]) => sum + n, 0);
+            return <rect x={before * 4.6} y="24" width={tokens * 4.6 - 3} height="31" rx="5" fill={colors[i]} opacity={1 - index*.12}/>;
+          })}
+        </g>
+      </g>
+    );
+  })}
+</> : Array.from(counts, ([extension, count], i) => (
+  <g transform={`translate(${135+i*185} 313)`}>
+    <use href="#plate" transform="scale(.58)" fill="#101110" stroke="#746c5f" stroke-width="2"/>
+    <g class="column" style={`--delay: ${i*.13}s`} fill={colors[i]}>
+      <path d={`M-60 0v-${count}h120v${count}l-60 34z`}/>
+      <path d={`M0 34v-${count}l60 -34v${count}z`} fill="black" opacity=".25"/>
+      <path d={`M0 ${-count-34}l60 34 -60 34 -60 -34z`}/>
+      <path d={`M0 ${-count-34}l60 34 -60 34 -60 -34z`} fill="white" opacity=".24"/>
+    </g>
+    <text y={-count-47}>{count}</text>
+    <text y="76">{extension}</text>
+  </g>
+))}
+<text class="estimate" x="320" y="448">329 tokens in the full Markdown prompt</text>

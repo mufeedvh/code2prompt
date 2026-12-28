@@ -16,6 +16,8 @@ import { passthroughImageService } from "astro/config";
 export default defineConfig({
   site: "https://code2prompt.dev",
   redirects: {
+    "/docs/how_to/tui": "/docs/tutorials/tui/",
+    "/docs/learn/templates": "/docs/tutorials/learn_templates/",
     "/fr": "/",
     "/de": "/",
     "/es": "/",
@@ -116,8 +118,8 @@ export default defineConfig({
                   link: "docs/tutorials/configuration"
                 },
                 {
-                  label: "Learn TUI",
-                  link: "docs/tutorials/tui"
+                  label: "Build your first prompt in the TUI",
+                  link: "docs/tutorials/tui",
                 }
               ],
             },
@@ -155,6 +157,14 @@ export default defineConfig({
                   link: "docs/how_to/install_skill",
                 },
                 { label: "Basic Usage", link: "docs/how_to/cli" },
+                {
+                  label: "Trace calls and imports",
+                  link: "docs/how_to/graphs",
+                },
+                {
+                  label: "How to gather an import graph",
+                  link: "docs/how_to/import_graph",
+                },
                 { label: "Configuration File", link: "docs/how_to/config" },
                 { label: "Use with SSH", link: "docs/how_to/ssh" },
               ],

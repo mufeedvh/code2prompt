@@ -1,0 +1,88 @@
+---
+const sheets = {
+  "Custom template": {
+    extension: ".hbs",
+    lines: [
+      "# Code review",
+      "",
+      "Check for billing errors.",
+      "",
+      "{{#each files}}",
+      "  ## {{path}}",
+      "  {{code}}",
+      "{{/each}}",
+      "",
+      "{{git_diff}}",
+    ],
+  },
+  Markdown: {
+    extension: ".md",
+    lines: [
+      "Project Path: shop",
+      "",
+      "Source Tree:",
+      "```txt",
+      "shop",
+      "└── src",
+      "    ├── app.py",
+      "    ├── cart.py",
+      "    └── …",
+      "```",
+    ],
+  },
+  XML: {
+    extension: ".xml",
+    lines: [
+      "<directory>shop</directory>",
+      "",
+      "<source-tree>",
+      "  shop",
+      "  └── src",
+      "      ├── app.py",
+      "      └── …",
+      "</source-tree>",
+      "",
+      "<files>…</files>",
+    ],
+  },
+  JSON: {
+    extension: ".json",
+    lines: [
+      "{",
+      '  "directory_name": "shop",',
+      '  "files": [',
+      '    "src/app.py",',
+      '    "src/cart.py",',
+      '    "…"',
+      "  ],",
+      '  "prompt": "<directory>…",',
+      '  "token_count": 337',
+      "}",
+    ],
+  },
+};
+const { extension, lines } = sheets[Astro.props.view as keyof typeof sheets];
+---
+
+<g class="hovering">
+  <g transform="translate(107 46) rotate(-6 204 180)">
+    <rect x="18" y="18" width="408" height="365" rx="15" fill="url(#glass)"/>
+    <rect x="9" y="9" width="408" height="365" rx="15" fill="#dedbd0" stroke="#aeaa9e"/>
+    <rect width="408" height="365" rx="15" fill="url(#face)"/>
+    <g class="page-ink">
+      {lines.map((line, i) => (
+        <text x="26" y={49 + i * 31} style={`--delay: ${i * .07}s`}>
+          {line.split(/(\{\{.*?\}\}|<[^>]+>|"\w+":|```\w*|^[\w ]+:)/).map((part,j) => (
+            <tspan fill={j % 2 ? "#b43c0b" : "#373832"}>{part}</tspan>
+          ))}
+        </text>
+      ))}
+    </g>
+    <rect class="scan" x="1" y="1" width="406" height="3" fill="#ff6c28"/>
+  </g>
+  <g transform="translate(523 77) rotate(8)">
+    <rect x="-80" y="-36" width="160" height="79" rx="12" fill="#a83606"/>
+    <rect x="-80" y="-41" width="160" height="77" rx="12" fill="url(#glass)" stroke="#ffb880" stroke-width="2"/>
+    <text class="extension" y="11">{extension}</text>
+  </g>
+</g>

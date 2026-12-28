@@ -1,0 +1,176 @@
+---
+const groups = [
+  { title: "For humans", icon: "M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0z M4 21a8 7 0 0 1 16 0", links: [
+    { name: "CLI", slug: "cli", url: "/docs/how_to/cli/", text: "Turn a folder into a prompt in one command." },
+    { name: "TUI", slug: "tui", url: "#tui", text: "Explore the project and handpick what to share." },
+  ] },
+  { title: "For agents", icon: "M12 2v4 M5 6h14q2 0 2 2v10q0 2-2 2H5q-2 0-2-2V8q0-2 2-2z M9 12v2 M15 12v2 M1 12v3 M23 12v3", links: [
+    { name: "Agent skill", slug: "skill", url: "/docs/how_to/install_skill/", text: "Teach your agent to read related files together." },
+    { name: "MCP", slug: "mcp", url: "https://github.com/ODAncona/code2prompt-mcp", text: "Connect your assistant to the experimental server." },
+  ] },
+  { title: "For developers", icon: "M6 7l-5 5 5 5 M18 7l5 5-5 5 M15 3l-6 18", links: [
+    { name: "Python SDK", slug: "python", url: "https://github.com/mufeedvh/code2prompt/tree/main/crates/code2prompt-python", text: "Automate context collection in a script." },
+    { name: "Rust API", slug: "rust", url: "https://docs.rs/code2prompt_core/", text: "Build Code2Prompt into your own tools." },
+  ] },
+];
+---
+<section id="interfaces" class="wrap">
+  <h2>How will you use Code2Prompt?</h2>
+  <div class="groups">
+    {groups.map(group => (
+      <div class="group">
+        <h3>
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d={group.icon} />
+          </svg>
+          {group.title}
+        </h3>
+        {group.links.map(({ name, slug, url, text }) => (
+          <a href={url} class={slug}>
+            <div class="art" aria-hidden="true">
+              {slug === "cli" && (
+                <div class="window">
+                  <header>shop &nbsp; — &nbsp; zsh</header>
+                  <div><b>❯</b> code2prompt . -O prompt.md</div>
+                  <div><i>✓</i> Prompt written to prompt.md</div>
+                  <div><b>❯</b> <span class="cursor"></span></div>
+                </div>
+              )}
+              {slug === "tui" && (
+                <div class="window">
+                  <header>Code2Prompt</header>
+                  <div class="tabs"><b>F</b>iles　<b>I</b>mports　<b>C</b>alls</div>
+                  <div class="pick"> ├── <i>✓</i> orders.py</div>
+                  <div> └── <i>✓</i> prices.py</div>
+                </div>
+              )}
+              {slug === "skill" && (
+                <div class="sheet">
+                  <strong>✳ &nbsp; SKILL.md</strong>
+                  <span></span><span></span><span></span>
+                  <div class="stamp"><img src="/favicon.svg" width="36" height="36" alt="" /></div>
+                </div>
+              )}
+              {slug === "mcp" && (
+                <div class="network">
+                  <svg viewBox="0 0 320 140" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M36 70H160M284 23H250Q235 23 224 42L220 49Q208 70 188 70H160M160 70H284M284 117H250Q235 117 224 98L220 91Q208 70 188 70H160"/>
+                  </svg>
+                  <span>✳</span><img src="/favicon.svg" width="54" height="54" alt=""/>
+                  <span>.py</span><span>.md</span><span>.rs</span>
+                </div>
+              )}
+              {slug === "python" && (
+                <div class="window">
+                  <header>context.py</header>
+                  <div><b>import</b> code2prompt_rs</div>
+                  <div>prompt = session.<i>generate_prompt</i>()</div>
+                  <div><b>print</b>(prompt.token_count)</div>
+                </div>
+              )}
+              {slug === "rust" && (
+                <div class="window">
+                  <header>main.rs</header>
+                  <div><b>use</b> code2prompt_core::*;</div>
+                  <div><b>let</b> config = <i>Code2PromptConfig</i></div>
+                  <div>　::<i>builder</i>().path(<i>"shop"</i>)</div>
+                </div>
+              )}
+            </div>
+            <h4>{name} <span>↗</span></h4>
+            <p>{text}</p>
+          </a>
+        ))}
+      </div>
+    ))}
+  </div>
+</section>
+<style>
+  section { padding-block: var(--space); border-top: 1px solid var(--line); }
+  h2 { max-width: 18ch; }
+  .groups { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: clamp(16px, 2vw, 30px); margin-top: 48px; }
+  .group {
+    --accent: #245d4f;
+    --tint: #dcebe0;
+    --edge: #a3c6b5;
+    --pad: clamp(17px, 1.8vw, 26px);
+    position: relative;
+    isolation: isolate;
+    padding: 0 var(--pad) var(--pad);
+    color: var(--accent);
+  }
+  .group:nth-child(2) { --accent: #9a4019; --tint: #ffead5; --edge: #eca97c; }
+  .group:nth-child(3) { --accent: #344d8a; --tint: #e2e9f9; --edge: #a6bae2; }
+  .group::before, .group::after { content: ""; position: absolute; z-index: -1; }
+  .group::before {
+    inset: 0 0 5px;
+    background: var(--accent);
+    border-radius: 18px;
+    clip-path: polygon(0 0, 68% 0, calc(68% + 24px) 24px, 100% 24px, 100% 100%, 0 100%);
+  }
+  .group::after {
+    inset: 46px 0 0;
+    border: 1px solid var(--edge);
+    border-top: 2px solid #ffffffa6;
+    background: linear-gradient(155deg, #ffffff3d, transparent 38%), var(--tint);
+    border-radius: 0 15px 18px 18px;
+    box-shadow: 0 4px var(--edge), 0 14px 22px -18px var(--accent);
+  }
+  h3 { height: 46px; display: flex; gap: 10px; align-items: center; color: white; font-size: clamp(17px, 1.55vw, 21px); }
+  h3 svg { width: 22px; }
+  a { display: block; margin-top: var(--pad); }
+  a + a { border-top: 1px solid var(--edge); padding-top: var(--pad); }
+  h4 { display: flex; justify-content: space-between; align-items: center; font-size: 21px; letter-spacing: -.035em; margin: 14px 0 3px; }
+  h4 span { transition: transform .3s; font-weight: 400; }
+  a:is(:hover,:focus-visible) h4 { color: var(--rust); }
+  a:is(:hover,:focus-visible) h4 span { transform: translate(2px,-3px); }
+  p { color: #434640; font-size: 15px; min-height: 3.1em; line-height: 1.45; }
+  .art { container-type: inline-size; display: grid; place-items: center; border-radius: 14px; aspect-ratio: 2.08; overflow: hidden; background: radial-gradient(#0002 .8px, transparent 1px) 0 0/13px 13px, linear-gradient(145deg,var(--tone),#ffffff73),var(--tone); }
+  .cli { --tone: #a0cabb; }
+  .tui { --tone: #abd2bb; }
+  .skill { --tone: #ffd59c; }
+  .mcp { --tone: #ffbe8d; }
+  .python { --tone: #bcd5ed; }
+  .rust { --tone: #acbdeb; }
+  .art > div { transition: scale .45s cubic-bezier(.2,.8,.2,1), translate .45s; }
+  a:is(:hover,:focus-visible) .art > div { scale: 1.06; translate: 0 -2cqw; }
+  .window { width: 85%; background: linear-gradient(110deg,#303336,#111416); color: white; box-shadow: inset 0 0 0 1px #fff3, 0 1cqw 0 #121412,0 4cqw 5cqw #1328224a; border-radius: 2.6cqw; padding: 0 4cqw 8cqw; font: 3.5cqw/1.65 var(--mono); transform: translate(3%,14%) rotate(-4deg); white-space: nowrap; }
+  header { position: relative; font-size: 3cqw; text-align: center; color: #d0d4d9; border-bottom: 1px solid #ffffff24; padding: 2cqw; margin: 0 -4cqw 3cqw; }
+  header::before { content: ""; position: absolute; left: 4cqw; top: 4cqw; background: #ff796c; width: 2cqw; height: 2cqw; border-radius: 50%; box-shadow: 3.4cqw 0 #ffc665,6.8cqw 0 #7bd89c; }
+  b { color: #ff966a; } i { color: #91e8c7; font-style: normal; }
+  .cursor { display: inline-block; background: #eee; width: 2cqw; height: 3.5cqw; vertical-align: middle; animation: blink 1.4s steps(2) infinite; }
+  @keyframes blink { 50% { opacity: .2; } }
+  .tui .window { transform: translate(-2%,12%) rotate(3deg); background:#111c29; }
+  .tabs { border: 1px solid #69869e; padding-inline: 2cqw; }
+  .pick { background: #244f85; margin-top: 1cqw; }
+  .python .window { background: #17273f; transform: translate(3%,12%) rotate(4deg); font-size: 3.35cqw; }
+  .python b { color: #ffcf61; }
+  .rust .window { background:#2e2323; }
+  .sheet { position: relative; width: 50%; padding: 5cqw; border-radius: 2cqw; background: #fffdf7; transform: translateY(9%) rotate(-9deg); box-shadow: 1cqw .8cqw #eb925e,2cqw 2cqw #fff3de,3cqw 3cqw #f39c5a,4cqw 6cqw 7cqw #7a390d55; font: 4.4cqw var(--mono); }
+  .sheet span { display: block; background: #dfdad4; margin-top: 3cqw; height: 1.6cqw; border-radius: 1cqw; }
+  .sheet span:last-of-type { width: 65%; }
+  .stamp { position: absolute; right:-9cqw; bottom:1cqw; padding:3cqw; border-radius:50%; background: var(--orange); box-shadow: 0 1cqw #bc461a, 0 2cqw 4cqw #5c230944; transform: rotate(15deg); }
+  .stamp img { width: 11cqw; height: auto; }
+  .network { position: relative; width: 90%; color: #516a85; }
+  .network svg { width: 100%; stroke-dasharray: 4 3; animation: route 2s linear infinite; }
+  @keyframes route { to { stroke-dashoffset: -28; } }
+  .network span,.network img { position: absolute; top:50%; translate:-50% -50%; box-shadow: 0 .7cqw #819ab3,0 2cqw 3cqw #16233522; background: white; border-radius: 2cqw; }
+  .network img { left:50%; width:21cqw; height:auto; padding:3cqw; }
+  .network span { left:89%; font:bold 3.3cqw var(--mono); padding:2cqw; }
+  .network span:first-of-type { left:12%; background:#223348; color:white; font-size: 8cqw; padding:1cqw 3cqw; }
+  .network span:nth-of-type(2) { top:16%; }
+  .network span:last-of-type { top:84%; }
+  @media(max-width: 800px) {
+    .groups { grid-template-columns: 1fr; margin-top: 36px; gap: 32px; }
+    .groups > div { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); column-gap: 18px; }
+    h3 { grid-column: 1 / -1; font-size: 20px; }
+    a + a { border: 0; padding-top: 0; }
+    h4 { font-size:18px; }
+    p { min-height: 0; }
+  }
+  @media(max-width: 540px) {
+    .groups > div { display: block; }
+    .art { aspect-ratio: 2.35; }
+    h4 { margin-top: 9px; }
+  }
+</style>

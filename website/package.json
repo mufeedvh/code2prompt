@@ -27,6 +27,7 @@
     "@tailwindcss/vite": "^4.3.5",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "asciinema-player": "3.19.0",
     "astro": "7.5.3",
     "marked": "^17.0.6",
     "prismjs": "^1.30.0",

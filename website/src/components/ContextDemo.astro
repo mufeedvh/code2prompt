@@ -1,0 +1,124 @@
+---
+import Command from "./Command.astro";
+import ContextStack from "./ContextStack.astro";
+
+import { pythonFiles as files } from "./shop";
+---
+<section class="wrap hero" aria-labelledby="intro">
+  <div>
+    <h1 id="intro">Give your agent<br/>the right <em>context.</em></h1>
+    <p>Code2Prompt turns a local folder into a single prompt. Let your coding agent collect related files in one call, or pick them yourself and check the token count before sharing.</p>
+    <div class="actions">
+      <a class="action" href="/docs/how_to/install/">Get started</a>
+      <a class="link" href="/docs/how_to/install_skill/">Install the agent skill</a>
+    </div>
+    <div class="install"><Command command="cargo install code2prompt" /></div>
+  </div>
+  <figure>
+    <figcaption>Try it &nbsp;/&nbsp; Select files from shop/</figcaption>
+    <div id="demo">
+      <ContextStack />
+      <div class="inputs">
+        {files.map(({path, source}, i) => (
+          <label>
+            <input type="checkbox" value={path} data-source={source} checked={i < 2} />
+            {path}
+          </label>
+        ))}
+      </div>
+      <button id="open-prompt" aria-haspopup="dialog">
+        prompt.md ↗
+        <span aria-live="polite" id="estimate"></span>
+      </button>
+    </div>
+    <button id="view" class="link" aria-haspopup="dialog">View generated prompt</button>
+  </figure>
+  <dialog aria-labelledby="prompt-title">
+    <form method="dialog">
+      <strong id="prompt-title">shop / prompt.md</strong>
+      <button aria-label="Close preview">×</button>
+    </form>
+    <pre id="result"></pre>
+  </dialog>
+</section>
+<script>
+  const inputs = Array.from(document.querySelectorAll<HTMLInputElement>("#demo input"));
+  const dialog = document.querySelector<HTMLDialogElement>(".hero dialog")!;
+  const buttons = document.querySelectorAll<HTMLButtonElement>(".hero [aria-haspopup=dialog]");
+  const traces = document.querySelectorAll<SVGPathElement>("#demo .trace");
+  const estimate = document.getElementById("estimate")!;
+  const result = document.getElementById("result")!;
+
+  // Default CLI token estimates for each file subset, indexed by selection bitmask.
+  const tokens = [0, 43, 29, 58, 40, 69, 55, 84];
+
+  function updatePrompt() {
+    const selected = inputs.filter(input => input.checked);
+    const mask = inputs.reduce((sum, input, i) => sum + (input.checked ? 1 << i : 0), 0);
+    traces.forEach((trace, i) => {
+      trace.style.opacity = (inputs[i]?.checked ?? !!mask) ? "1" : "0";
+    });
+    buttons.forEach(button => { button.disabled = !mask; });
+    estimate.textContent = mask ? `~${tokens[mask]} tokens` : "Pick a file";
+    const tree = selected.map(({value}, i) =>
+      (i === selected.length - 1 ? "└── " : "├── ") + value
+    );
+    const contents = selected.map(({value, dataset}) =>
+      ["`" + value + "`:", "", "```py", dataset.source, "```"].join("\n")
+    );
+    result.textContent = [
+      "Project Path: shop", "", "Source Tree:", "", "```txt", "shop", ...tree, "", "```", "", ...contents
+    ].join("\n");
+  }
+  inputs.forEach(input => input.addEventListener("change", updatePrompt));
+  buttons.forEach(button => button.addEventListener("click", () => dialog.showModal()));
+  updatePrompt();
+</script>
+<style>
+  .hero { display: grid; grid-template-columns: 46% 54%; align-items: center; padding-block: clamp(62px, 7vw, 112px); }
+  h1 { margin: 0 0 22px; font-size: clamp(45px, 5.35vw, 73px); letter-spacing: -.073em; line-height: 1.02; }
+  em { font-style: normal; color: var(--rust); }
+  p { max-width: 460px; font-size: 18px; }
+  .actions { display: flex; align-items: center; gap: 8px 25px; flex-wrap: wrap; margin: 30px 0 16px; }
+  .install { max-width: 335px; }
+  figure { position: relative; text-align: center; padding: 12px 0; background: radial-gradient(#cccac1 .85px, transparent 1px) center / 16px 16px; }
+  figcaption, #view { display: inline-flex; font: 13px var(--mono); background: var(--paper); padding: 10px; }
+  #view { text-decoration: underline; text-underline-offset: 5px; }
+  #view:disabled { color: var(--muted); }
+  #demo { position: relative; container-type: inline-size; }
+  .inputs, #open-prompt { position: absolute; top: 50%; transform: translateY(-50%); font: 500 clamp(11px,2.1cqw,14px) var(--mono); }
+  .inputs { left: 0; display: grid; gap: 2.4cqw; }
+  label, #open-prompt { border: 1px solid #c3c3b9; box-shadow: 0 3px 0 #24282112; border-radius: 7px; }
+  label { display: flex; gap: 1cqw; align-items: center; padding-inline: 1.5cqw; height: 7.9cqw; cursor: pointer; background: var(--paper); color: var(--muted); }
+  label:has(:checked) { color: var(--ink); background: white; }
+  label:hover { border-color: var(--rust); }
+  input { margin: 0; width: 2.6cqw; height: 2.6cqw; accent-color: var(--rust); }
+  #open-prompt { right: 0; padding: 3cqw 2.2cqw; background: var(--ink); color: white; border-color: var(--ink); }
+  #open-prompt:hover { background: #393a36; }
+  #estimate { display: block; margin-top: 9px; color: #ffa678; }
+  dialog { padding: 0; background: var(--paper); border: 0; border-radius: 12px; color: var(--ink); width: min(90%, 580px); }
+  dialog::backdrop { background: #11130fb5; }
+  form { position: sticky; top: 0; display: flex; padding: 12px 22px; align-items: center; justify-content: space-between; background: var(--paper); border-bottom: 1px solid var(--line); }
+  form button { width: 40px; font-size: 26px; }
+  pre { padding: 22px; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  @media (max-width: 1080px) { p { padding-right: 25px; font-size: 16px; } }
+  @media (max-width: 900px) {
+    .hero { grid-template-columns: 1fr; gap: 48px; max-width: 640px; padding-block: 44px; }
+    h1 { font-size: clamp(36px, 10.6vw, 68px); }
+    p { padding: 0; max-width: 540px; }
+  }
+  @media (max-width: 540px) {
+    #demo { display: flex; flex-direction: column; align-items: center; }
+    .inputs { order: -1; display: flex; gap: 7px; flex-wrap: wrap; justify-content: center; }
+    .inputs, #open-prompt { position: static; transform: none; font-size: 12px; }
+    label { height: 41px; padding: 0 7px; }
+    input { width: 14px; height: 14px; }
+    #demo :global(svg) { width: 115%; max-width: 100vw; }
+    #demo :global(.trace) { display: none; }
+    #open-prompt { display: flex; gap: 14px; padding: 14px; }
+    #estimate { margin: 0; }
+    .actions { gap: 5px 16px; }
+    .action, .link { font-size: 14px; }
+    .action { padding-inline: 15px; }
+  }
+</style>

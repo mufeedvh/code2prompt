@@ -1,3 +1,22 @@
 <footer id="footer">
-  <p>&copy; Olivier D'Ancona & Mufeed VH</p>
+  <div class="wrap">
+    <a class="brand" href="#header"><img src="/favicon.svg" width="30" height="30" alt="" />Code2Prompt</a>
+    <nav aria-label="Footer">
+      <a href="/docs/welcome/">Docs</a>
+      <a href="/blog/">Blog</a>
+      <a href="https://github.com/mufeedvh/code2prompt">GitHub</a>
+      <a href="https://discord.gg/ZZyBbsHTwH">Discord</a>
+      <a href="https://github.com/mufeedvh/code2prompt/blob/main/LICENSE">MIT license</a>
+    </nav>
+    <small>&copy; Olivier D'Ancona &amp; Mufeed VH</small>
+  </div>
 </footer>
+
+<style>
+  footer { border-top: 1px solid var(--line); }
+  .wrap, nav { display: flex; flex-wrap: wrap; gap: 24px; align-items: center; }
+  .wrap { padding-block: 40px; justify-content: space-between; }
+  nav { font-size: 14px; }
+  a:hover { color: var(--rust); }
+  small { color: var(--muted); }
+</style>

@@ -1,0 +1,98 @@
+---
+import "asciinema-player/dist/bundle/asciinema-player.css";
+
+const chapters = [
+  [0, "Selection"],
+  [14.4, "Composition"],
+  [24.1, "Output"],
+  [29.8, "Analysis"],
+] as const;
+---
+<section id="tui" class="wrap" aria-labelledby="recording-title">
+  <span class="eyebrow">TUI demo · 40 seconds</span>
+  <h2 id="recording-title">See it in the terminal.</h2>
+  <p>Watch the checkout review in Code2Prompt, from picking two Python files to inspecting the 125-token prompt.</p>
+  <div class="chapters" role="group" aria-label="Play from chapter">
+    {chapters.map(([time, label]) => (
+      <button data-time={time} data-label={label} disabled>
+        <span>0:{String(Math.round(time)).padStart(2, "0")}</span> {label}
+      </button>
+    ))}
+  </div>
+  <div class="screen">
+    <div id="recording"></div>
+  </div>
+  <button id="enlarge" aria-pressed="false" aria-controls="recording">Enlarge terminal</button>
+  <div class="recording-links">
+    <a class="link" href="/docs/tutorials/tui/">Try the TUI</a>
+    <a class="link" href="/docs/how_to/import_graph/">Render an import graph</a>
+  </div>
+</section>
+
+<script>
+  const target = document.getElementById("recording")!;
+  const buttons = document.querySelectorAll<HTMLButtonElement>(".chapters [data-time]");
+  async function loadRecording() {
+    const { create } = await import("asciinema-player");
+    const player = create("/demos/shop.cast", target, {
+      fit: "width",
+      controls: true,
+      preload: true,
+      poster: "npt:12",
+      markers: Array.from(buttons, button => [Number(button.dataset.time), button.dataset.label!]),
+    });
+    for (const button of buttons) {
+      button.disabled = false;
+      button.addEventListener("click", async () => {
+        target.scrollIntoView({ block: "nearest" });
+        await player.seek(Number(button.dataset.time));
+        await player.play();
+      });
+    }
+  }
+
+  const enlarge = document.getElementById("enlarge")!;
+  enlarge.addEventListener("click", () => {
+    const zoomed = target.classList.toggle("zoomed");
+    enlarge.setAttribute("aria-pressed", String(zoomed));
+    enlarge.textContent = zoomed ? "Fit terminal to screen" : "Enlarge terminal";
+  });
+
+  const observer = new IntersectionObserver(entries => {
+    if (entries.some(entry => entry.isIntersecting)) {
+      observer.disconnect();
+      loadRecording().catch(() => {
+        target.textContent = "Couldn’t load the player. Follow the TUI tutorial below to try the same steps.";
+      });
+    }
+  }, {rootMargin: "500px"});
+  observer.observe(target);
+</script>
+
+<style>
+  #tui { max-width: 1040px; padding-block: var(--space); }
+  #tui p { max-width: 620px; margin-top: 20px; }
+  .chapters, .recording-links { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .chapters { margin-block: 32px 16px; }
+  .chapters button { border: 1px solid var(--line); padding: 10px 16px; font-weight: 600; font-size: 15px; border-radius: 8px; }
+  .chapters span { font: 13px var(--mono); color: var(--rust); margin-right: 5px; }
+  .chapters button:hover { background: #ffe9db; }
+  .screen {
+    overflow: auto;
+    background: #161616;
+    padding: clamp(6px, 1.2vw, 16px);
+    border-radius: 14px;
+    box-shadow: 0 18px 45px -20px #38250e66;
+  }
+  #recording { color: white; }
+  #recording:empty { aspect-ratio: 1.58; }
+  #enlarge { display: none; }
+  .recording-links { margin-top: 21px; column-gap: 24px; }
+  @media (max-width: 740px) {
+    #recording.zoomed { min-width: 708px; }
+    #enlarge { display: block; padding-block: 12px; font-size: 14px; color: var(--rust); font-weight: 600; }
+    .chapters { display: grid; grid-template-columns: repeat(2, 1fr); }
+    .chapters button { padding: 9px 3px; font-size: 14px; }
+    .chapters span { margin-right: 0; font-size: 12px; }
+  }
+</style>

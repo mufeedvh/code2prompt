@@ -1,0 +1,73 @@
+---
+interface Props { view: string }
+const { view } = Astro.props;
+const calls = view === "Call graph";
+const nodes = [
+  [82, 208, "app.py", "checkout()"],
+  [235, 75, "cart.py", "quote()"],
+  [235, 335, "orders.py", "invoice()"],
+  [387, 208, "prices.py", "total()"],
+  [558, 208, "tax.py", "sales_tax()"],
+];
+const links = [
+  "M97 182L196 97",
+  "M113 235L201 310",
+  "M275 97L369 181",
+  "M270 311L352 237",
+  "M447 210H489",
+];
+const files = ["app.py", "cart.py", "orders.py", "prices.py", "tax.py"];
+---
+{view === "Files" ? <>
+  <g transform="translate(36 127) rotate(-8 120 120)">
+    <rect y="65" width="245" height="180" fill="#ea5c0e" opacity=".3" filter="url(#blur)"/>
+    <path d="M0 227V20Q0 0 20 0H87L116 28H221Q240 28 240 47V227Z" fill="url(#glass)" stroke="#ff9a56" stroke-width="2"/>
+    {[0,1,2].map(i => (
+      <g transform={`translate(${21+i*9} ${-42+i*22}) rotate(${i*8-6} 97 175)`}>
+        <g class="leaf" style={`--delay: ${i*.12}s`}>
+          <rect width="185" height="206" rx="12" fill="url(#face)" stroke="#bfbab2" stroke-width="2"/>
+          <path d="M23 27h50 M23 47h134 M23 68h110" fill="none" stroke="#c6c2bc" stroke-width="7" stroke-linecap="round"/>
+        </g>
+      </g>
+    ))}
+    <path d="M-6 80Q-8 62 12 62H220Q239 62 239 81L250 223Q250 241 228 241H21Q2 241 2 223Z" fill="url(#glass)" stroke="#ffc7a3" stroke-width="2"/>
+    <path d="M6 81H224L234 222H15Z" fill="#ff8a46" opacity=".5"/>
+    <text class="folder-name" x="118" y="163">src/</text>
+  </g>
+  <path d="M283 261H334M334 87V375" fill="none" stroke="#a59b8f" stroke-width="2"/>
+  {files.map((file,i) => (
+    <g transform={`translate(334 ${87 + i*72})`}>
+      <path d="M0 0H44" stroke="#a59b8f" stroke-width="2"/>
+      <circle r="4" fill="#ff9259"/>
+      <rect x="44" y="-14" width="28" height="28" rx="7" stroke="#ffab7e" fill="#ff7f40"/>
+      <path class="check" d="M50 -1l6 7 11-13" pathLength="1" stroke="#382215" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none" style={`--delay: ${i*.24}s`}/>
+      <text class="annotation" x="88" y="8">{file}</text>
+    </g>
+  ))}
+</> : <>
+  <defs>
+    <marker id={calls ? "call-arrow" : "import-arrow"} markerWidth="6" markerHeight="8" refX="5" refY="4" orient="auto">
+      <path d="M0 0L6 4 0 8Z" fill="#ff9259"/>
+    </marker>
+  </defs>
+  {links.map((d,i) => (
+    <g fill="none" stroke-width="3">
+      <path d={d} stroke="#ba7046" marker-end={calls ? "url(#call-arrow)" : "url(#import-arrow)"}/>
+      <path class="signal" d={d} pathLength="1" stroke="#ffd292" style={`--delay: ${Math.floor(i/2)*.72}s`}/>
+    </g>
+  ))}
+  {nodes.map(([x,y,file,fn],i) => (
+    <g transform={`translate(${x} ${y})`}>
+      <g class="graph-node" style={`--delay: ${i * .12}s`}>
+        <g transform="scale(.47)">
+          <use href="#plate" y="26" fill={i === 3 ? "#ff5900" : "black"} filter="url(#blur)" opacity=".6"/>
+          <use href="#rim" fill={i === 3 ? "url(#glass)" : "url(#casing)"}/>
+          <use href="#plate" fill={i === 3 ? "#ff813c" : "url(#face)"} stroke="#ffebd4" stroke-width="2"/>
+          <path transform="scale(1.4 1)" stroke="#302b25" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" fill="none"
+            d={calls ? "M-31 17h8q6 0 8-10l5-15q2-10 9-10h7M-21 -3H0 M13 -11Q1 0 13 12 M26 -11Q38 0 26 12" : "M-18 -27h23l14 14v40h-37zM5 -27v14h14M-7 0H7M-7 12H4"}/>
+        </g>
+        <text y="78">{calls ? fn : file}</text>
+      </g>
+    </g>
+  ))}
+</>}
