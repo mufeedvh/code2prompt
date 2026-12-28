@@ -1,0 +1,136 @@
+---
+title: 関数の呼び出しとインポートをたどる
+description: "関数の呼び出し元とファイル間の依存関係を調べ、グラフと関連するソースコードをコーディングエージェントに渡します。"
+---
+
+import { Card } from "@astrojs/starlight/components";
+
+<Card title="関数を変更する前に">
+  どのファイルがこの関数に依存しているのでしょうか。どの処理から間接的に呼ばれるのでしょうか。
+  インポートグラフでファイルを特定し、呼び出し元をエントリーポイントまでさかのぼって、
+  必要なファイルだけをコーディングエージェントに渡しましょう。
+</Card>
+
+## 前提条件
+
+crates.io で公開された 4.4.0 にはまだ `graph` が含まれていません。
+[Git と Rust をインストール](/ja/docs/how_to/install/)してから、`entity-map` を有効にして
+Git のソースから CLI をビルドします。ヘルプに `graph` が表示されても、この機能が有効とは限りません。
+
+```bash
+cargo install --git https://github.com/mufeedvh/code2prompt \
+  --locked --features entity-map code2prompt
+```
+
+空のディレクトリで Bash を使って次の例を実行します。Code2Prompt は Python を実行せず、
+3 つのファイルをローカルで解析します。自分のプロジェクトでは `shop` をルートディレクトリに
+置き換え、そこからの相対パスを指定してください。
+
+```bash
+mkdir shop
+cat > shop/prices.py <<'PYTHON'
+def total(items):
+    return sum(items)
+PYTHON
+
+cat > shop/orders.py <<'PYTHON'
+from prices import total
+
+def invoice(items):
+    return total(items)
+
+def checkout(items):
+    return invoice(items)
+PYTHON
+
+cat > shop/test_prices.py <<'PYTHON'
+from prices import total
+
+def test_empty_cart():
+    assert total([]) == 0
+PYTHON
+```
+
+## モジュールをインポートするファイルを探す
+
+```bash
+code2prompt graph imports shop
+code2prompt graph imports shop --entry prices.py --reverse -o imports.mmd
+```
+
+最初のコマンドでは `--entry` を省略しているため、選択したファイル間で解決できた
+すべての内部インポートが表示されます。次のコマンドは `prices.py` に向かう辺を逆にたどり、
+Mermaid 形式のフローチャートを保存します。`imports.mmd` を Mermaid ビューアーで開くと、
+`orders.py` と `test_prices.py` から `prices.py` に矢印が伸びています。
+`--reverse` を使っても矢印の向きは変わりません。
+
+## 直接および間接の呼び出し元を特定する
+
+```bash
+code2prompt graph calls shop --entry total --reverse --depth 1
+code2prompt graph calls shop --entry total --reverse --depth 2
+```
+
+`total` から 1 ホップさかのぼると `invoice` と `test_empty_cart` が見つかります。
+2 ホップまで広げると、`checkout` の関数本体で `total` という名前を検索するだけでは
+見つからない経路がわかります。
+
+```text
+checkout → invoice → total
+test_empty_cart ───→ total
+```
+
+`checkout` から呼び出し先をたどるには `--reverse` を省略します。
+`invoice` の呼び出し元と呼び出し先を両方調べるには `--both` を使います。
+
+```bash
+code2prompt graph calls shop --entry checkout --depth 2
+code2prompt graph calls shop --entry invoice --both --depth 1
+```
+
+## コンテキストウィンドウに合わせてグラフを絞る
+
+`--depth` はホップ数に、`--limit` は起点を含む重複しないノード数に上限を設けます。
+どちらにも `--entry` が必要です。上限を 3 ノードに固定し、探索順序だけを変えて比較します。
+
+```bash
+code2prompt graph calls shop --entry total --reverse --limit 3
+code2prompt graph calls shop --entry total --reverse --limit 3 --dfs
+```
+
+| 探索方法 | 見つかった順に並べたノード |
+| --- | --- |
+| 幅優先探索（BFS、既定） | `total`、`invoice`、`test_empty_cart` |
+| 深さ優先探索（`--dfs`） | `total`、`invoice`、`checkout` |
+
+近くの呼び出し元を知りたい場合は BFS、1 つの分岐を深くたどりたい場合は DFS を使います。
+どちらの結果からも到達可能なノードが 1 つ抜けるため、CLI は標準エラー出力に
+`(truncated)` と表示します。これらの上限は結果に適用されます。
+解析前にファイル数を絞るには `--include` または `--exclude` を使います。
+
+## 関連するソースコードをエージェントに渡す
+
+関数名が重複している場合は、`prices.py::total` のようにパスで限定するか、
+エラーメッセージに表示された候補の ID を使ってください。ここでは決済処理に
+集中できるよう、グラフからテストを除外します。
+
+```bash
+code2prompt graph calls shop --entry prices.py::total --reverse \
+  --exclude "test_*.py" --format json -o callers.json
+code2prompt shop --include "orders.py,prices.py" --output-file context.md
+```
+
+`callers.json` に 3 つのノードと 2 本の辺が含まれ、`stats.truncated` が `false`
+になっていることを確認します。ノードにはファイルパスと開始・終了行が含まれます。
+次のコマンドで 2 ファイル分のソースコードを `context.md` にまとめます。
+両方の出力ファイルを添付して、次のように依頼してみましょう。
+
+> 空のカートが `checkout` から `total` に渡されるまでの経路をたどってください。
+> 各呼び出し箇所を示し、戻り値を変更する前に確認すべきテストを提案してください。
+
+すべてのノードを探索しても、対象は選択したファイル内で静的解析が解決できた関係に限られます。
+解析の範囲は言語によって異なり、動的な呼び出しや呼び出し先が曖昧なものは抜けることがあります。
+コードを削除する前にソースとテストを確認してください。
+
+対話的に調べるには、[TUI チュートリアル](/ja/docs/tutorials/tui/)や
+[TUI のチュートリアル](/ja/docs/tutorials/tui/)もご覧ください。

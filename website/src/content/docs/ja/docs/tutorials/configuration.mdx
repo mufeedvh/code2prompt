@@ -11,7 +11,7 @@ import { Card, Steps, Aside, Tabs, TabItem } from "@astrojs/starlight/components
 
 ## 前提条件
 
-`code2prompt` がインストールされていることを確認してください。未インストールの場合は、[インストールガイド](/docs/how_to/install) を参照してください。TOML の基本構文は知っておくと便利ですが必須ではありません。
+`code2prompt` がインストールされていることを確認してください。未インストールの場合は、[インストールガイド](/ja/docs/how_to/install/#v5) を参照してください。TOML の基本構文は知っておくと便利ですが必須ではありません。
 
 ## `.c2pconfig` とは？
 
@@ -50,9 +50,12 @@ author = "Developer"
 | `full_directory_tree` | Boolean | 除外ファイルでもディレクトリツリーを完全に生成 |
 | `output_format` | String | `markdown`, `json`, `xml` のいずれか |
 | `sort_method` | String | `name_asc`, `name_desc`, `date_asc`, `date_desc` |
+| `max_file_size` | Integer | プロンプトに含めるファイルごとのバイト数の上限（既定は 10 MiB）。`0` で制限を解除できます。CLI の `--max-file-size` が優先されます。 |
 | `encoding` | String | 使用するトークナイザー (`cl100k`, `p50k`, `o200k`) |
 | `diff_enabled` | Boolean | Git diff (HEAD vs Index) を含める |
 | `token_map_enabled` | Boolean | トークン使用マップを表示 |
+
+ローカル設定を読み込めない場合や解析に失敗した場合、CLI は標準エラー出力に警告を表示し、グローバル設定を試します。それも使えなければ既定値を使います。警告を確認するには `--quiet` を外します。
 
 ## 実装手順
 

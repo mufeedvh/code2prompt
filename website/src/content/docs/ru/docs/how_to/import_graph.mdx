@@ -1,0 +1,70 @@
+---
+title: Как построить граф импортов
+description: "Экспортируйте внутренние импорты проекта через CLI Code2Prompt и отобразите граф Mermaid в SVG."
+---
+
+import { Card } from "@astrojs/starlight/components";
+
+<Card title="Об этом руководстве">
+  Постройте схему, показывающую, какие файлы импортируют другие. Сохраните код Mermaid в `imports.mmd`, затем преобразуйте его локально в `imports.svg` для браузера, pull request или документации проекта.
+</Card>
+
+## Подготовка
+
+- [Установите Code2Prompt с функцией `entity-map`](/ru/docs/how_to/install/#v5). Эта функция нужна CLI для статического анализа кода.
+- Установите [Mermaid CLI](https://github.com/mermaid-js/mermaid-cli), чтобы пользоваться командой `mmdc`. При наличии Node.js и npm выполните `npm install -g @mermaid-js/mermaid-cli`.
+- Используйте проект с внутренними импортами. Команды ниже используют [магазин из урока по TUI](/ru/docs/tutorials/tui/). Для своего проекта замените `shop` на путь к нему.
+
+## Экспорт графа
+
+Перейдите в каталог, **содержащий** проект, и выполните команду.
+
+```bash
+code2prompt graph imports shop --format mermaid -o imports.mmd
+```
+
+Code2Prompt сохранит граф Mermaid в `imports.mmd`. Для магазина CLI сообщает о пяти узлах и двух рёбрах. Откройте файл и найдите две строки со стрелками.
+
+```text
+flowchart TD
+    n0["README.md"]
+    n1["orders.py"]
+    n2["prices.py"]
+    n3["store.json"]
+    n4["test_prices.py"]
+    n1 --> n2
+    n4 --> n2
+```
+
+Стрелка идёт от файла с импортом к импортируемому файлу. Показываются только внутренние импорты, которые Code2Prompt удалось разрешить среди анализируемых файлов.
+
+## Отобразите диаграмму
+
+Запустите Mermaid CLI в том же каталоге.
+
+```bash
+mmdc -i imports.mmd -o imports.svg
+```
+
+Откройте `imports.svg` в браузере. `orders.py` и `test_prices.py` должны указывать на `prices.py`. `README.md` и `store.json` отображаются отдельно.
+
+![Граф Mermaid: orders.py и test_prices.py импортируют prices.py](/assets/images/shop-imports.svg)
+
+В Markdown-документе с поддержкой Mermaid можно вставить содержимое `imports.mmd` в блок кода с меткой `mermaid`.
+
+## Ограничьте граф одним модулем
+
+Если полный граф трудно читать, выберите файл и оставьте только его прямых импортёров. Путь входной точки задаётся относительно корня проекта.
+
+```bash
+code2prompt graph imports shop --entry prices.py --reverse --depth 1 -o importers.mmd
+mmdc -i importers.mmd -o importers.svg
+```
+
+Откройте `importers.svg`. В графе будет три файла. Обе стрелки по-прежнему указывают на `prices.py`: параметр `--reverse` меняет обход, но сохраняет исходное направление импорта.
+
+![Граф из двух импортёров и prices.py](/assets/images/shop-importers.svg)
+
+Уберите `--reverse`, чтобы увидеть, что импортирует входной файл.
+
+Чтобы проследить зависимости до функций, [изучите графы вызовов и импортов](/ru/docs/how_to/graphs/).

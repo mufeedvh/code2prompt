@@ -7,12 +7,14 @@ Lorsque l'on travaille avec des modèles de langage, le texte doit être transfo
 
 ---
 
-Le nombre de tokens annoncé est une **estimation** : Code2Prompt compte les fichiers
+**CLI** — Le nombre de tokens annoncé est une **estimation** : Code2Prompt compte les fichiers
 en parallèle après traitement et numérotation éventuelle, puis ajoute le coût estimé
 du template. Le prompt complet n'est pas recompté. Les frontières entre fragments et
 les transformations du template peuvent modifier le résultat ; l'estimation n'est
 pas une borne supérieure garantie. Le champ numérique `token_count` garde son nom
 et exclut l'enveloppe JSON ainsi que les échappements de sérialisation.
+
+Dans la TUI v5, **Analysis** compte les tokens de la sortie complète avec le tokeniseur choisi, enveloppe JSON comprise. Le coût de chaque composant reste une estimation.
 
 ## Qu'est-ce qu'un Tokeniseur ?
 
@@ -37,7 +39,7 @@ La tokenisation est implémentée à l'aide de [`tiktoken-rs`](https://github.co
 | `p50k` | `p50k_base`             | Modèles de code, `text-davinci-002`, `text-davinci-003`                   |
 | `p50k_edit` | `p50k_edit`             | Utiliser pour les modèles d'édition comme `text-davinci-edit-001`, `code-davinci-edit-001` |
 | `r50k` | `r50k_base` (ou `gpt2`) | Modèles GPT-3 comme `davinci`                                             |
-| `gpt2` | `o200k_base`            | Modèles GPT-4o                                                           |
+| `o200k` | `o200k_base`            | Modèles GPT-4o                                                           |
 
 Pour plus de contexte sur les différents tokeniseurs, consultez le [OpenAI Cookbook](https://github.com/openai/openai-cookbook/blob/66b988407d8d13cad5060a881dc8c892141f2d5c/examples/How_to_count_tokens_with_tiktoken.ipynb)
 

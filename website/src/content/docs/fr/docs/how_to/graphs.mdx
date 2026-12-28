@@ -1,0 +1,141 @@
+---
+title: Explorer les appels et les imports
+description: "Retrouvez les appelants d’une fonction, repérez les dépendances entre fichiers et transmettez le graphe et le code utiles à un agent."
+---
+
+import { Card } from "@astrojs/starlight/components";
+
+<Card title="Avant de modifier une fonction">
+  Quels fichiers en dépendent ? Quelles opérations finissent par l’appeler ?
+  Partez du graphe des imports, remontez les appels jusqu’aux points d’entrée
+  et partagez uniquement les fichiers utiles avec un agent de développement.
+</Card>
+
+## Prérequis
+
+La version 4.4.0 publiée sur crates.io précède l’arrivée de `graph`.
+Après avoir [installé Git et Rust](/fr/docs/how_to/install/), compilez la CLI depuis
+Git avec la fonctionnalité `entity-map`. La présence de `graph` dans l’aide ne
+garantit pas que cette fonctionnalité est active.
+
+```bash
+cargo install --git https://github.com/mufeedvh/code2prompt \
+  --locked --features entity-map code2prompt
+```
+
+Exécutez ces exemples avec Bash dans un répertoire vide. Code2Prompt analyse
+les trois fichiers localement sans exécuter Python. Pour votre projet, remplacez
+`shop` par le répertoire racine et utilisez des chemins relatifs à cette racine.
+
+```bash
+mkdir shop
+cat > shop/prices.py <<'PYTHON'
+def total(items):
+    return sum(items)
+PYTHON
+
+cat > shop/orders.py <<'PYTHON'
+from prices import total
+
+def invoice(items):
+    return total(items)
+
+def checkout(items):
+    return invoice(items)
+PYTHON
+
+cat > shop/test_prices.py <<'PYTHON'
+from prices import total
+
+def test_empty_cart():
+    assert total([]) == 0
+PYTHON
+```
+
+## Trouver les fichiers qui importent un module
+
+```bash
+code2prompt graph imports shop
+code2prompt graph imports shop --entry prices.py --reverse -o imports.mmd
+```
+
+Sans `--entry`, la première commande affiche tous les imports internes résolus
+entre les fichiers sélectionnés. La seconde suit les liens entrants de
+`prices.py` et enregistre le graphe au format Mermaid. Ouvrez `imports.mmd`
+dans une visionneuse Mermaid. Les flèches partent de `orders.py` et de
+`test_prices.py` vers `prices.py`. Elles gardent leur sens même avec `--reverse`.
+
+## Identifier les appelants directs et indirects
+
+```bash
+code2prompt graph calls shop --entry total --reverse --depth 1
+code2prompt graph calls shop --entry total --reverse --depth 2
+```
+
+À un saut de `total`, on trouve `invoice` et `test_empty_cart`. À deux sauts,
+on découvre un chemin qu’une recherche du nom `total` dans le corps de
+`checkout` n’aurait pas révélé.
+
+```text
+checkout → invoice → total
+test_empty_cart ───→ total
+```
+
+Pour suivre les appels depuis `checkout`, omettez `--reverse`. Pour voir à la fois
+les appelants de `invoice` et les fonctions qu’elle appelle, utilisez `--both`.
+
+```bash
+code2prompt graph calls shop --entry checkout --depth 2
+code2prompt graph calls shop --entry invoice --both --depth 1
+```
+
+## Adapter le graphe à la fenêtre de contexte
+
+`--depth` borne le nombre de sauts. `--limit` plafonne le nombre de nœuds
+distincts, point de départ compris. Ces deux options exigent `--entry`.
+Comparez les deux parcours avec la même limite de trois nœuds.
+
+```bash
+code2prompt graph calls shop --entry total --reverse --limit 3
+code2prompt graph calls shop --entry total --reverse --limit 3 --dfs
+```
+
+| Parcours | Nœuds dans l’ordre de découverte |
+| --- | --- |
+| En largeur (BFS, par défaut) | `total`, `invoice`, `test_empty_cart` |
+| En profondeur (`--dfs`) | `total`, `invoice`, `checkout` |
+
+Choisissez le BFS pour les appelants proches ou le DFS pour approfondir
+une branche. Les deux requêtes omettent un nœud accessible. La CLI le signale
+par `(truncated)` sur la sortie d’erreur. Ces limites portent sur le résultat.
+Pour réduire le nombre de fichiers analysés en amont, utilisez `--include`
+ou `--exclude`.
+
+## Transmettre le code utile à un agent
+
+En cas d’ambiguïté, précisez le chemin dans le nom de la fonction, par exemple
+`prices.py::total`, ou réutilisez un identifiant proposé dans le message d’erreur.
+Ici, on écarte les tests pour se concentrer sur le parcours de commande.
+
+```bash
+code2prompt graph calls shop --entry prices.py::total --reverse \
+  --exclude "test_*.py" --format json -o callers.json
+code2prompt shop --include "orders.py,prices.py" --output-file context.md
+```
+
+Vérifiez que `callers.json` contient trois nœuds et deux liens, avec
+`stats.truncated` à `false`. Les nœuds indiquent les chemins et les numéros de
+ligne. La seconde commande rassemble le code des deux fichiers dans `context.md`.
+Joignez les deux documents à cette demande.
+
+> Retrace le chemin d’un panier vide depuis `checkout` jusqu’à `total`.
+> Cite chaque site d’appel et propose un test à vérifier avant de modifier
+> la valeur de retour.
+
+Même un parcours complet se limite aux relations que l’analyse statique a pu
+résoudre dans les fichiers sélectionnés. La couverture varie selon le langage.
+Des appels dynamiques ou ambigus peuvent manquer. Vérifiez le code et les tests
+avant de supprimer une fonction.
+
+Pour explorer le projet au clavier, suivez le [tutoriel TUI](/fr/docs/tutorials/tui/)
+ou [suivez le tutoriel de la TUI](/fr/docs/tutorials/tui/).

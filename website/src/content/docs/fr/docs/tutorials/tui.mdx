@@ -1,101 +1,117 @@
 ---
-title: Utilisation de l'interface en terminal (TUI)
-description: Maîtrisez l'interface utilisateur en terminal interactive de Code2Prompt pour sélectionner des fichiers, ajuster les paramètres et générer des prompts visuellement.
+title: Créer votre premier prompt dans la TUI
+description: "Apprenez à utiliser l’interface utilisateur en mode texte (TUI) de Code2Prompt pour sélectionner des fichiers, composer un prompt, prévisualiser le résultat et mesurer son nombre de tokens."
 ---
 
-import { Card, CardGrid, Steps, Aside, Tabs, TabItem } from "@astrojs/starlight/components";
+import { Card } from "@astrojs/starlight/components";
 
-<Card title="Aperçu du tutoriel">
-`Code2prompt` dispose d'une interface utilisateur en terminal (TUI) entièrement interactive. Ce guide vous accompagne dans le lancement du TUI et la maîtrise de ses cinq onglets principaux.
+<Card title="Vue d’ensemble du tutoriel">
+  Vous allez apprendre à utiliser la TUI de Code2Prompt en préparant un prompt pour une revue de code. Sélectionnez deux fichiers, repérez les fonctions qui appellent `total`, enregistrez le prompt et mesurez le coût du graphe d’appels en tokens.
 </Card>
 
----
+Vous vous apprêtez à modifier le calcul du total d’une commande dans une boutique. Vous voulez montrer le calcul à la personne qui relira votre changement et savoir qui l’utilise. Pouvez-vous montrer qu’un test appelle cette fonction sans transmettre le code du test ?
 
-## Lancer le TUI
+Vous pouvez [regarder d’abord la démonstration de 40 secondes](/#tui) ou suivre les étapes dans votre terminal.
 
-Pour ouvrir l'interface interactive, ajoutez simplement le flag `--tui` à votre commande avec le chemin de votre projet :
+## Prérequis
+
+[Installez Code2Prompt avec la prise en charge des graphes](/fr/docs/how_to/install/#v5). Utilisez Bash dans un dossier vide. Vous allez créer quelques fichiers Python, sans avoir besoin de lancer Python.
+
+## Préparer la boutique
+
+Copiez ces commandes dans votre terminal. La boutique contient une commande, un calcul de prix et un test pour un panier vide.
 
 ```bash
-code2prompt chemin/vers/votre/base-de-code --tui
+mkdir shop
+cat > shop/prices.py <<'PYTHON'
+def total(items):
+    return sum(items)
+PYTHON
 
+cat > shop/orders.py <<'PYTHON'
+from prices import total
+
+def invoice(items):
+    return total(items)
+
+def checkout(items):
+    return invoice(items)
+PYTHON
+
+cat > shop/test_prices.py <<'PYTHON'
+from prices import total
+
+def test_empty_cart():
+    assert total([]) == 0
+PYTHON
+
+printf '%s\n' '# Checkout' '' 'An empty cart should cost zero.' 'All prices are in cents.' > shop/README.md
+printf '%s\n' '{ "currency": "EUR", "tax": 0.08 }' > shop/store.json
 ```
 
----
+Lancez la TUI sans sélectionner de fichiers.
 
-## 1. Onglet Sélection (Arborescence de fichiers)
+```bash
+code2prompt shop --tui --deselected
+```
 
-L'onglet **Sélection** est l'endroit où vous organisez le contexte exact que vous souhaitez envoyer au LLM. Il affiche une vue hiérarchique de votre projet, respectant vos règles `.gitignore` et `.c2pconfig`.
+En haut de l’écran, les touches `1` à `4` ouvrent les étapes **Selection**, **Composition**, **Output** et **Analysis**. Dans chaque étape, appuyez sur la lettre rouge pour ouvrir une vue.
 
-* **Navigation :** Utilisez `↑` / `↓` pour déplacer le curseur, et `←` / `→` pour développer ou réduire les répertoires.
-* **Sélection :** Appuyez sur `Espace` pour sélectionner ou désélectionner un fichier ou un répertoire entier.
-* **Mode recherche :** Appuyez sur `s` ou `/` pour entrer en mode recherche.
-* Vous pouvez taper du texte ou utiliser des caractères génériques (`*`, `?`) pour filtrer instantanément l'arborescence.
-* Appuyez sur `Entrée` ou `Échap` pour quitter le mode recherche et revenir à la navigation normale.
+## Sélection
 
+Dans **Files**, utilisez les flèches pour placer le curseur sur `orders.py`, puis appuyez sur **Espace**. Faites de même pour `prices.py`. Laissez les trois autres fichiers décochés.
 
-<img
-  src="/assets/images/tui1.png"
-  alt="Onglet Sélection du TUI Code2Prompt"
-  style="width: 100%;"
-/>
+![La vue Files avec orders.py et prices.py sélectionnés](/assets/images/tui-files.png)
 
----
+Suivez maintenant les relations entre ces fichiers.
 
-## 2. Onglet Paramètres
+1. Appuyez sur `i` pour ouvrir **Imports**. Placez le curseur sur `prices.py` et appuyez sur **Entrée**. Sous **Imported by**, repérez `orders.py` et `test_prices.py`. Les deux fichiers importent le calcul du prix.
+2. Appuyez sur `c` pour ouvrir **Calls**. Appuyez sur `/`, saisissez `total`, puis appuyez sur **Entrée**. La colonne centrale doit afficher `total`. À gauche, vous verrez ses deux appelants directs, `invoice` et `test_empty_cart`.
 
-Besoin d'ajuster la façon dont la sortie est formatée avant la génération ? L'onglet **Paramètres** vous offre des cases à cocher visuelles et des menus déroulants pour votre session active.
+![La vue Calls montre invoice et test_empty_cart comme appelants de total. Seul invoice est sélectionné.](/assets/images/tui-calls.png)
 
-<img
-  src="/assets/images/tui2.png"
-  alt="Onglet Paramètres du TUI Code2Prompt"
-  style="width: 100%;"
-/>
+Vérifiez le pied de page. **2 files selected** doit toujours être affiché. Vous avez trouvé le test sans ajouter son code source au prompt. Gardez `total` sélectionné pour la suite.
 
+## Composition
 
----
+Appuyez sur `2`, puis sur `c` pour ouvrir **Components**. En mode **Generated**, Code2Prompt compose un template à partir des blocs sélectionnés.
 
-## 3. Onglet Statistiques
+1. Laissez **Directory tree** et **File contents** cochés.
+2. Descendez jusqu’à **Call graph** et appuyez sur **Espace**. Le panneau de droite doit afficher **Entry** `total` et **Scope** **Focus**.
+3. Appuyez sur `d` jusqu’à afficher **Reverse**. Gardez **Depth 1** et **mermaid**. Le parcours remonte d’un niveau depuis `total` vers les deux fonctions repérées.
 
-Avant de dépenser de l'argent en envoyant un prompt massif à un LLM, utilisez l'onglet **Statistiques** pour comprendre votre budget de tokens.
+![Le bloc Call graph est activé avec total en entrée, la direction Reverse et la profondeur 1.](/assets/images/tui-composition.png)
 
-Utilisez `←` / `→` pour basculer entre trois vues puissantes :
+Appuyez sur **Entrée** pour générer le prompt.
 
-<img
-  src="/assets/images/tui3.png"
-  alt="Onglet Statistiques du TUI Code2Prompt"
-  style="width: 100%;"
-/>
+## Sortie
 
----
+L’aperçu commence au début du document Markdown. Utilisez `j` et `k` pour le faire défiler. Avant de le partager, vérifiez les points suivants.
 
-## 4. Onglet Template
+- **Source Tree** contient uniquement `orders.py` et `prices.py`.
+- **Call Graph** mentionne `invoice`, `test_empty_cart` et `total`. Les deux flèches pointent vers `total`.
+- Les blocs Python contiennent `def invoice` et `def total`. La définition de `test_empty_cart` est absente.
 
-L'onglet **Template** est l'endroit où la magie opère. Il dispose d'une mise en page multi-colonnes responsive pour vous aider à créer le template Handlebars parfait.
+![Le graphe Mermaid généré, suivi du début du code source de orders.py](/assets/images/tui-output.png)
 
-Lorsque vous êtes dans l'onglet Template, vous pouvez instantanément déplacer votre focus entre trois sous-panneaux à l'aide de raccourcis clavier :
+Appuyez sur `s` pour enregistrer le prompt. Repérez le nom du fichier dans le message d’état et gardez cette copie pour la personne qui relira votre code.
 
-<img
-  src="/assets/images/tui4.png"
-  alt="Onglet Template du TUI Code2Prompt"
-  style="width: 100%;"
-/>
+## Analyse
 
----
+Appuyez sur `4` pour ouvrir **Analysis**, puis sur `t` pour afficher **Token Map**. Dans cet exemple, `orders.py` représente 23 tokens et `prices.py` en représente 9. Appuyez ensuite sur `e` pour ouvrir **Extensions**. Les deux fichiers étant en Python, la ligne `py` regroupe leurs tokens.
 
-## 5. Onglet Sortie
+Appuyez sur `c` pour ouvrir **Components** et notez le nombre indiqué sous **Output**. Avec le tokenizer par défaut, le contenu des fichiers compte 32 tokens avant mise en forme et le prompt complet en compte 125.
 
-Une fois que vous avez sélectionné vos fichiers, ajusté vos paramètres et choisi votre template, appuyez sur `Entrée` pour générer la sortie finale.
+![Analysis indique 125 tokens en sortie et des estimations pour le projet, l’arbre des sources, le graphe d’appels et le contenu des fichiers](/assets/images/tui-analysis.png)
 
-L'onglet **Sortie** affiche le prompt final exactement tel qu'il sera envoyé au LLM.
+Combien de tokens le graphe ajoute-t-il ? Modifiez un seul bloc pour le mesurer.
 
-* **Défiler :** Utilisez `↑` / `↓`, `PgUp` ou `PgDn` pour parcourir le texte généré.
-* **Copier :** Appuyez sur `c` pour copier instantanément l'intégralité du prompt dans votre presse-papiers système.
-* **Sauvegarder :** Appuyez sur `s` pour enregistrer le prompt directement dans un fichier Markdown local (par exemple, `prompt_20260613_204753.md`).
+1. Appuyez sur `2`, puis sur `c`. Placez le curseur sur **Call graph** et appuyez sur **Espace** pour décocher le bloc.
+2. Appuyez sur **Entrée**. Le graphe disparaît de **Output**, mais les deux fichiers source restent inclus.
+3. Appuyez sur `4`, puis sur `c`. Soustrayez le nouveau total **Output** du premier.
 
-Si vous réalisez que vous avez manqué un fichier, appuyez simplement sur `1` pour revenir à l'onglet Sélection, cochez le fichier et appuyez sur `Entrée` pour régénérer la sortie en temps réel.
+Le prompt passe de **125 à 78 tokens**. Le graphe ajoute **47 tokens**. La ligne **Call graph** en estime 46. La comparaison des prompts complets tient aussi compte de la mise en forme et des frontières entre tokens des différentes sections.
 
-<img
-  src="/assets/images/tui5.png"
-  alt="Onglet Sortie du TUI Code2Prompt"
-  style="width: 100%;"
-/>
+Appuyez sur **Échap**, hors de l’éditeur ou d’un champ de recherche, pour quitter. Ouvrez le fichier `prompt_*.md` enregistré dans le dossier depuis lequel vous avez lancé Code2Prompt. Il contient toujours le graphe. La personne qui relit votre code peut voir qui appelle `total` sans recevoir le code du test.
+
+Pour visualiser séparément les dépendances entre fichiers, [générez un graphe d’imports avec Mermaid](/fr/docs/how_to/import_graph/).

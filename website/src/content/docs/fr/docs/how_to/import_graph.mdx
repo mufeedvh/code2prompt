@@ -1,0 +1,70 @@
+---
+title: Comment générer un graphe d’imports
+description: "Exportez les imports internes d’un projet avec le CLI de Code2Prompt et rendez le diagramme Mermaid au format SVG."
+---
+
+import { Card } from "@astrojs/starlight/components";
+
+<Card title="Vue d’ensemble du guide">
+  Générez un diagramme qui montre quels fichiers en importent d’autres. Enregistrez le code Mermaid dans `imports.mmd`, puis rendez-le localement en `imports.svg` pour l’ouvrir dans un navigateur, l’ajouter à une pull request ou l’inclure dans la documentation du projet.
+</Card>
+
+## Prérequis
+
+- [Installez Code2Prompt avec la fonctionnalité `entity-map`](/fr/docs/how_to/install/#v5). Le CLI a besoin de cette fonctionnalité pour analyser le code.
+- Installez [Mermaid CLI](https://github.com/mermaid-js/mermaid-cli) pour disposer de la commande `mmdc`. Avec Node.js et npm, lancez `npm install -g @mermaid-js/mermaid-cli`.
+- Utilisez un projet qui contient des imports internes. Les commandes ci-dessous reprennent la [boutique du tutoriel TUI](/fr/docs/tutorials/tui/). Remplacez `shop` par le chemin de votre projet.
+
+## Exporter le graphe
+
+Depuis le dossier qui **contient** le projet, lancez cette commande.
+
+```bash
+code2prompt graph imports shop --format mermaid -o imports.mmd
+```
+
+Code2Prompt écrit un diagramme Mermaid dans `imports.mmd`. Pour la boutique, le CLI indique cinq nœuds et deux liens. Ouvrez le fichier et repérez les lignes contenant des flèches.
+
+```text
+flowchart TD
+    n0["README.md"]
+    n1["orders.py"]
+    n2["prices.py"]
+    n3["store.json"]
+    n4["test_prices.py"]
+    n1 --> n2
+    n4 --> n2
+```
+
+Chaque flèche part du fichier qui contient l’import et pointe vers le fichier importé. Seuls les imports internes que Code2Prompt peut résoudre dans les fichiers analysés apparaissent dans le graphe.
+
+## Rendre le diagramme
+
+Lancez Mermaid CLI depuis le même dossier.
+
+```bash
+mmdc -i imports.mmd -o imports.svg
+```
+
+Ouvrez `imports.svg` dans un navigateur. `orders.py` et `test_prices.py` doivent pointer vers `prices.py`. `README.md` et `store.json` apparaissent aussi, sans lien.
+
+![Diagramme Mermaid où orders.py et test_prices.py importent prices.py](/assets/images/shop-imports.svg)
+
+Dans un document Markdown compatible avec Mermaid, vous pouvez aussi coller le contenu de `imports.mmd` dans un bloc de code balisé `mermaid`.
+
+## Cibler un module
+
+Si le diagramme complet est difficile à lire, partez d’un fichier et gardez uniquement ses importeurs directs. Le chemin de l’entrée est relatif à la racine du projet.
+
+```bash
+code2prompt graph imports shop --entry prices.py --reverse --depth 1 -o importers.mmd
+mmdc -i importers.mmd -o importers.svg
+```
+
+Ouvrez `importers.svg`. Vous ne devriez voir que trois fichiers. Les deux flèches pointent toujours vers `prices.py` : `--reverse` modifie les fichiers parcourus, tandis que les flèches conservent le sens de chaque import.
+
+![Graphe ciblé avec les deux importeurs et prices.py](/assets/images/shop-importers.svg)
+
+Supprimez `--reverse` pour voir ce que le fichier d’entrée importe.
+
+Pour suivre les dépendances jusqu’aux fonctions, [explorez les graphes d’appels et d’imports](/fr/docs/how_to/graphs/).

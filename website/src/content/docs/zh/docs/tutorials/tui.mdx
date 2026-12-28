@@ -1,60 +1,117 @@
 ---
-title: 使用终端 UI (TUI)
-description: 掌握 Code2Prompt 的交互式终端 UI，选择文件、调整设置并可视化生成 Prompt。
+title: 在 TUI 中制作第一个提示词
+description: "学习使用 Code2Prompt 终端界面（TUI）选择文件、组合提示词、预览输出并统计词元。"
 ---
-import { Card, CardGrid, Steps, Aside, Tabs, TabItem } from "@astrojs/starlight/components";
+
+import { Card } from "@astrojs/starlight/components";
 
 <Card title="教程概览">
-`Code2Prompt` 提供了完整的交互式终端 UI (TUI)。本教程将逐步演示如何启动 TUI 并使用其五个核心标签页。
+  本教程通过准备代码审查提示词，带你学习 Code2Prompt 的 TUI。你将选择两个文件，查找调用 `total` 的函数，保存提示词，并测量调用图增加的词元数量。
 </Card>
 
-## 启动 TUI
+假设你要修改商店的订单总额计算。你希望审查代码的人看到计算过程并知道哪些地方会调用它。怎样才能展示测试调用了该函数，同时不把测试源码也发过去？
 
-在命令中添加 `--tui` 标志并指定项目路径，即可打开交互式界面：
+你可以先[观看 40 秒的操作演示](/#tui)，也可以直接在终端中跟着操作。
 
-```sh
-code2prompt path/to/codebase --tui
+## 准备工作
+
+[安装支持图分析的 Code2Prompt](/zh/docs/how_to/install/#v5)。在空目录中使用 Bash。你将创建几个 Python 文件，但无需运行 Python。
+
+## 准备商店示例
+
+将以下命令粘贴到终端。示例包括订单、价格计算，以及一个空购物车测试。
+
+```bash
+mkdir shop
+cat > shop/prices.py <<'PYTHON'
+def total(items):
+    return sum(items)
+PYTHON
+
+cat > shop/orders.py <<'PYTHON'
+from prices import total
+
+def invoice(items):
+    return total(items)
+
+def checkout(items):
+    return invoice(items)
+PYTHON
+
+cat > shop/test_prices.py <<'PYTHON'
+from prices import total
+
+def test_empty_cart():
+    assert total([]) == 0
+PYTHON
+
+printf '%s\n' '# Checkout' '' 'An empty cart should cost zero.' 'All prices are in cents.' > shop/README.md
+printf '%s\n' '{ "currency": "EUR", "tax": 0.08 }' > shop/store.json
 ```
 
-## 1. 选择标签页（文件树）
+启动 TUI，并让所有文件保持未选中。
 
-- **导航:** `↑` / `↓` 移动光标，`←` / `→` 展开或折叠目录。  
-- **选择:** 按 `Space` 选择或取消选择单个文件或整个目录。  
-- **搜索:** 按 `s` 或 `/` 进入搜索模式，输入文本或通配符 (`*`, `?`) 即时过滤树。  
-- **退出:** 按 `Enter` 或 `Esc` 退出搜索模式，返回常规导航。
+```bash
+code2prompt shop --tui --deselected
+```
 
-<img src="/assets/images/tui1.png" alt="选择标签页" style="width: 100%;" />
+屏幕顶部的 `1` 到 `4` 分别打开 **Selection**、**Composition**、**Output** 和 **Analysis**。在每个步骤中，按红色字母即可打开对应视图。
 
-## 2. 设置标签页
+## 选择文件
 
-在生成之前，您可以通过此标签页的可视化复选框和下拉菜单调整输出格式。
+先打开 **Files**。用方向键选中 `orders.py`，然后按 **Space**。对 `prices.py` 重复操作，其余三个文件保持未选中。
 
-<img src="/assets/images/tui2.png" alt="设置标签页" style="width: 100%;" />
+![Files 视图中 orders.py 和 prices.py 已选中](/assets/images/tui-files.png)
 
-## 3. 统计标签页
+接下来查看文件之间的关系。
 
-在将大型 Prompt 发送给 LLM 之前，使用此标签页检查您的 token 预算。
+1. 按 `i` 打开 **Imports**。选中 `prices.py` 并按 **Enter**。在 **Imported by** 中找到 `orders.py` 和 `test_prices.py`。这两个文件都会导入价格计算函数。
+2. 按 `c` 打开 **Calls**。按 `/`，输入 `total` 并按 **Enter**。中间一列应显示 `total`。左侧显示两个直接调用者：`invoice` 和 `test_empty_cart`。
 
-使用 `←` / `→` 在三个强大的视图之间切换：
+![Calls 显示 invoice 和 test_empty_cart 调用 total，只有 invoice 被选中。](/assets/images/tui-calls.png)
 
-<img src="/assets/images/tui3.png" alt="统计标签页" style="width: 100%;" />
+查看底部状态。仍然应显示 **2 files selected**。你已找到测试调用者，但没有把测试源码加入提示词。保持 `total` 为焦点。
 
-## 4. 模板标签页
+## 组合
 
-此标签页是魔法发生的地方。它提供了一个多列自适应布局，帮助您创建完美的 Handlebars 模板。
+按 `2`，再按 `c` 打开 **Components**。在 **Generated** 模式下，Code2Prompt 根据所选组件生成模板。
 
-在模板标签页中，使用键盘快捷键可在三个子面板之间快速切换：
+1. 保留 **Directory tree** 和 **File contents** 选中状态。
+2. 移到 **Call graph** 并按 **Space**。右侧应显示 **Entry** `total` 和 **Scope** **Focus**。
+3. 按 `d` 直到显示 **Reverse**。保留 **Depth 1** 和 **mermaid**。这样会从 `total` 向上追踪一层，找到刚才看到的两个调用函数。
 
-<img src="/assets/images/tui4.png" alt="模板标签页" style="width: 100%;" />
+![已启用的 Call graph 组件，焦点为 total，方向为 Reverse，深度为 1。](/assets/images/tui-composition.png)
 
-## 5. 输出标签页
+按 **Enter** 生成提示词。
 
-完成文件选择、设置调整和模板选择后，按 `Enter` 生成最终输出。
+## 输出
 
-- **滚动:** `↑` / `↓`, `PgUp` 或 `PgDn` 查看生成的文本。  
-- **复制:** 按 `c` 将整个 Prompt 复制到系统剪贴板。  
-- **保存:** 按 `s` 将 Prompt 保存为本地 Markdown 文件（例如 `prompt_20260613_204753.md`）。
+预览从 Markdown 文档开头显示。用 `j` 和 `k` 滚动，分享前检查以下内容。
 
-如果忘记添加文件，只需按 `1` 返回选择标签页，标记文件后再次按 `Enter` 即可实时重新生成。
+- **Source Tree** 只列出 `orders.py` 和 `prices.py`。
+- **Call Graph** 显示 `invoice`、`test_empty_cart` 和 `total`，两条箭头都指向 `total`。
+- Python 代码块中有 `def invoice` 和 `def total`，没有 `test_empty_cart` 的定义。
 
-<img src="/assets/images/tui5.png" alt="输出标签页" style="width: 100%;" />
+![生成的 Mermaid 流程图以及 orders.py 源码的开头](/assets/images/tui-output.png)
+
+按 `s` 保存提示词。查看状态消息中的文件名，并保留这份副本供代码审查使用。
+
+## 分析
+
+按 `4` 打开 **Analysis**，再按 `t` 查看 **Token Map**。在本例中，`orders.py` 占 23 个词元，`prices.py` 占 9 个。再按 `e` 打开 **Extensions**。两个文件都是 Python，因此文件词元都计入 `py` 行。
+
+按 `c` 打开 **Components**，记下 **Output** 的数值。使用默认分词器时，格式化前的文件内容为 32 个词元，完整提示词为 125 个。
+
+![Analysis 显示输出 125 个词元，以及项目、目录树、调用图和文件内容的估算值。](/assets/images/tui-analysis.png)
+
+调用图增加了多少词元？只关闭一个组件来测量。
+
+1. 按 `2`，再按 `c`。选中 **Call graph**，按 **Space** 取消选择。
+2. 按 **Enter**。图会从 **Output** 中消失，但两个源码文件仍然保留。
+3. 按 `4`，再按 `c`。用最初的 **Output** 数值减去新的数值。
+
+提示词从 **125 个降至 78 个词元**。图增加了 **47 个词元**。**Call graph** 行估算为 46。比较完整提示词时，还会受到格式和各部分之间词元边界的影响。
+
+在编辑器和搜索框之外按 **Esc** 退出。打开启动 Code2Prompt 的目录中的 `prompt_*.md`。保存的提示词仍包含调用图。审查者能看到谁调用 `total`，而无需收到测试实现代码。
+
+如需单独查看文件依赖关系，请[用 Mermaid 生成导入图](/zh/docs/how_to/import_graph/)。

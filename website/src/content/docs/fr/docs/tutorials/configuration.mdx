@@ -13,7 +13,7 @@ import { Card, Steps, Aside, Tabs, TabItem } from "@astrojs/starlight/components
 
 ## Prérequis
 
-Assurez-vous d'avoir `code2prompt` installé. Si vous ne l'avez pas encore installé, consultez le [Guide d'installation](/docs/how_to/install). Une connaissance de la [syntaxe TOML](https://toml.io/en/) est utile mais non requise.
+Assurez-vous d'avoir `code2prompt` installé. Si vous ne l'avez pas encore installé, consultez le [Guide d'installation](/fr/docs/how_to/install/#v5). Une connaissance de la [syntaxe TOML](https://toml.io/en/) est utile mais non requise.
 
 ---
 
@@ -62,9 +62,12 @@ Le tableau suivant décrit les clés disponibles dans le fichier de configuratio
 | `full_directory_tree` | Boolean | Générer l'arborescence complète même pour les fichiers exclus. |
 | `output_format` | String | `markdown`, `json` ou `xml`. |
 | `sort_method` | String | `name_asc`, `name_desc`, `date_asc`, `date_desc`. |
+| `max_file_size` | Integer | Taille maximale en octets par fichier pour le contenu du prompt (10 Mio par défaut). Utilisez `0` pour désactiver la limite. L’option `--max-file-size` est prioritaire. |
 | `encoding` | String | Tokenizer : `cl100k`, `p50k`, `o200k`. |
 | `diff_enabled` | Boolean | Inclure le diff git (HEAD vs Index). |
 | `token_map_enabled` | Boolean | Afficher une carte hiérarchique d'utilisation des tokens. |
+
+Si la CLI ne peut pas lire ou analyser la configuration locale, elle signale le problème sur stderr puis essaie la configuration globale. En dernier recours, elle utilise les valeurs par défaut. Retirez `--quiet` pour voir les avertissements.
 
 ---
 
@@ -100,7 +103,7 @@ Suivez ces étapes pour intégrer un fichier de configuration dans votre flux de
         ```
 
 4. **Injecter du contexte personnalisé**
-        Utilisez la section `[user_variables]` pour transmettre des données dans vos [templates Handlebars](/docs/learn/templates).
+        Utilisez la section `[user_variables]` pour transmettre des données dans vos [templates Handlebars](/fr/docs/tutorials/learn_templates/).
         ```toml
         [user_variables]
         project_goal = "Refactoriser le module d'authentification pour une meilleure sécurité."

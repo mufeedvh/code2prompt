@@ -1,0 +1,70 @@
+---
+title: Cómo generar un grafo de importaciones
+description: "Exporta las importaciones internas de un proyecto con la CLI de Code2Prompt y renderiza el diagrama Mermaid como SVG."
+---
+
+import { Card } from "@astrojs/starlight/components";
+
+<Card title="Resumen de la guía">
+  Genera un diagrama que muestra qué archivos importan otros. Guarda el código Mermaid en `imports.mmd` y conviértelo localmente en `imports.svg` para abrirlo en el navegador, incluirlo en una pull request o añadirlo a la documentación del proyecto.
+</Card>
+
+## Requisitos previos
+
+- [Instala Code2Prompt con la función `entity-map`](/es/docs/how_to/install/#v5). La CLI necesita esta función para analizar el código.
+- Instala [Mermaid CLI](https://github.com/mermaid-js/mermaid-cli) para disponer del comando `mmdc`. Con Node.js y npm, ejecuta `npm install -g @mermaid-js/mermaid-cli`.
+- Usa un proyecto con importaciones internas. Estos comandos utilizan la [tienda del tutorial de TUI](/es/docs/tutorials/tui/). Sustituye `shop` por la ruta de tu proyecto.
+
+## Exporta el grafo
+
+Desde el directorio que **contiene** el proyecto, ejecuta este comando.
+
+```bash
+code2prompt graph imports shop --format mermaid -o imports.mmd
+```
+
+Code2Prompt escribe un diagrama Mermaid en `imports.mmd`. Para la tienda, la CLI indica cinco nodos y dos aristas. Abre el archivo y busca las dos líneas con flechas.
+
+```text
+flowchart TD
+    n0["README.md"]
+    n1["orders.py"]
+    n2["prices.py"]
+    n3["store.json"]
+    n4["test_prices.py"]
+    n1 --> n2
+    n4 --> n2
+```
+
+Cada flecha va del archivo que contiene la importación al archivo importado. Solo aparecen las importaciones internas que Code2Prompt puede resolver entre los archivos analizados.
+
+## Renderiza el diagrama
+
+Ejecuta Mermaid CLI en el mismo directorio.
+
+```bash
+mmdc -i imports.mmd -o imports.svg
+```
+
+Abre `imports.svg` en el navegador. `orders.py` y `test_prices.py` deben apuntar a `prices.py`. `README.md` y `store.json` aparecen sin conexiones.
+
+![Diagrama Mermaid donde orders.py y test_prices.py importan prices.py](/assets/images/shop-imports.svg)
+
+En un documento Markdown compatible con Mermaid, también puedes pegar el contenido de `imports.mmd` en un bloque de código con la etiqueta `mermaid`.
+
+## Centra el grafo en un módulo
+
+Si el diagrama completo es difícil de leer, empieza por un archivo y conserva solo sus importadores directos. La ruta de entrada es relativa a la raíz del proyecto.
+
+```bash
+code2prompt graph imports shop --entry prices.py --reverse --depth 1 -o importers.mmd
+mmdc -i importers.mmd -o importers.svg
+```
+
+Abre `importers.svg`. Verás solo tres archivos. Las dos flechas siguen apuntando a `prices.py` porque `--reverse` cambia los archivos recorridos, pero conserva la dirección original de cada importación.
+
+![Grafo centrado con los dos importadores y prices.py](/assets/images/shop-importers.svg)
+
+Quita `--reverse` para ver qué importa el archivo de entrada.
+
+Para seguir las dependencias hasta las funciones, [explora los grafos de llamadas e importaciones](/es/docs/how_to/graphs/).

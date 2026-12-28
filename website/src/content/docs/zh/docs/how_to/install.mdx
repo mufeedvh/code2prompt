@@ -44,6 +44,18 @@ cargo --version
 git --version
 ```
 
+## v5
+
+安装 Rust 和 Git 后，从源码安装开发版，体验四步式 TUI 和图分析。请确认 Selection 中出现 Imports 和 Calls。
+
+```bash
+cargo install --git https://github.com/mufeedvh/code2prompt \
+  --locked --features entity-map code2prompt
+code2prompt --tui
+```
+
+[在 TUI 中创建第一个提示词](/zh/docs/tutorials/tui/) · [探索调用图和导入图](/zh/docs/how_to/graphs/)
+
 ## 命令行界面（CLI） 👨‍💻
 
 ```bash
