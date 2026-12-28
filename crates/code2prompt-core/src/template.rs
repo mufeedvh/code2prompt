@@ -52,6 +52,9 @@ handlebars_helper!(code_fence: |content: str| {
 /// and registers the provided template string under the specified name. This is
 /// the primary setup function for template rendering in the code2prompt system.
 ///
+/// CRLF and bare CR line endings in the template are normalized to LF (including
+/// in custom templates); `{{code}}` file contents are not modified.
+///
 /// # Arguments
 ///
 /// * `template_str` - The Handlebars template string containing template syntax

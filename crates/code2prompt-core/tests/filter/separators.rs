@@ -74,6 +74,28 @@ fn backslash_brace_patterns_expand() {
 
 #[cfg(windows)]
 #[test]
+fn leading_dot_backslash_brace_patterns_expand() {
+    let included = build_globset(&[r".\lowercase\{foo,bar}.py".to_string()]);
+    let excluded = build_globset(&[]);
+    assert!(should_include_file(
+        Path::new(r"lowercase\foo.py"),
+        &included,
+        &excluded
+    ));
+    assert!(should_include_file(
+        Path::new("lowercase/bar.py"),
+        &included,
+        &excluded
+    ));
+    assert!(!should_include_file(
+        Path::new("lowercase/baz.py"),
+        &included,
+        &excluded
+    ));
+}
+
+#[cfg(windows)]
+#[test]
 fn filter_engine_is_excluded_handles_backslash_paths() {
     let engine = FilterEngine::new(&[], &[r"lowercase\*.py".to_string()]);
     assert!(engine.is_excluded(Path::new(r"lowercase\foo.py")));

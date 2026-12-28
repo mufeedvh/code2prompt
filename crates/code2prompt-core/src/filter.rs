@@ -24,22 +24,6 @@ fn normalize_pattern_separators(pattern: &str) -> Cow<'_, str> {
     Cow::Borrowed(pattern)
 }
 
-/// Match a path against a globset using platform-appropriate separators.
-fn globset_matches(globset: &GlobSet, path: &Path) -> bool {
-    #[cfg(windows)]
-    {
-        let path = path.to_string_lossy();
-        if path.contains('\\') {
-            return globset.is_match(path.replace('\\', "/"));
-        }
-        globset.is_match(path.as_ref())
-    }
-    #[cfg(not(windows))]
-    {
-        globset.is_match(path)
-    }
-}
-
 /// FilterEngine encapsulates pattern-based file filtering logic.
 /// This handles the base patterns (A, B in the A,A',B,B' system).
 #[derive(Debug, Clone)]
@@ -79,7 +63,7 @@ impl FilterEngine {
 
     /// Check if a file is excluded by exclude patterns
     pub fn is_excluded(&self, path: &Path) -> bool {
-        globset_matches(&self.exclude_globset, path)
+        self.exclude_globset.is_match(path)
     }
 }
 
@@ -178,8 +162,8 @@ pub fn should_include_file(
     exclude_globset: &GlobSet,
 ) -> bool {
     // ~~~ Matching ~~~
-    let included = globset_matches(include_globset, path);
-    let excluded = globset_matches(exclude_globset, path);
+    let included = include_globset.is_match(path);
+    let excluded = exclude_globset.is_match(path);
 
     // ~~~ Decision ~~~
     let result = match (included, excluded) {
