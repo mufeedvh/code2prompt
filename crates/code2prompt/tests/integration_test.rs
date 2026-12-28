@@ -24,7 +24,10 @@ fn test_file_filtering(
         ("exclude_files", vec!["--exclude=**/foo.py,**/bar.py"], vec!["baz.py", "content baz.py"], vec!["lowercase/foo.py", "content foo.py", "lowercase/bar.py", "content bar.py"]),
         ("exclude_folders", vec!["--exclude=**/uppercase/**"], vec!["foo.py", "content foo.py", "baz.py", "content baz.py"], vec!["CONTENT FOO.py"]),
         ("include_braces_in_list", vec!["--include=**/{foo,bar}.py,**/baz.py"], vec!["content foo.py", "content bar.py", "content baz.py"], vec!["content qux.txt"]),
-        ("exclude_braces_in_list", vec!["--exclude=**/{foo,bar}.py,**/*.txt"], vec!["content baz.py"], vec!["content foo.py", "content bar.py", "content qux.txt"])
+        ("exclude_braces_in_list", vec!["--exclude=**/{foo,bar}.py,**/*.txt"], vec!["content baz.py"], vec!["content foo.py", "content bar.py", "content qux.txt"]),
+        ("exclude_after_brace_in_class", vec!["--exclude=*[{].js,**/*.txt"], vec!["content foo.py"], vec!["content qux.txt"]),
+        ("exclude_after_unclosed_brace", vec!["--exclude=*{a,**/*.txt"], vec!["content foo.py"], vec!["content qux.txt"]),
+        ("exclude_after_escaped_brace", vec!["--exclude=*\\{.js,**/*.txt"], vec!["content foo.py"], vec!["content qux.txt"])
     )]
     test_case: (&str, Vec<&str>, Vec<&str>, Vec<&str>),
 ) {

@@ -263,22 +263,53 @@ fn expand_comma_separated_patterns(patterns: &[String]) -> Vec<String> {
 
     for pattern in patterns {
         // Split on commas, except those inside braces (`*.{js,ts}`)
-        let mut depth = 0usize;
-        let parts = pattern.split(|c: char| {
-            match c {
-                '{' => depth += 1,
-                '}' => depth = depth.saturating_sub(1),
-                _ => {}
-            }
-            c == ',' && depth == 0
-        });
-        for part in parts {
-            let trimmed = part.trim();
+        let braces = matched_braces(pattern);
+        let commas = pattern
+            .match_indices(',')
+            .map(|(i, _)| i)
+            .filter(|&i| !braces.iter().any(|&(open, close)| open < i && i < close));
+        let mut start = 0;
+        for end in commas.chain([pattern.len()]) {
+            let trimmed = pattern[start..end].trim();
             if !trimmed.is_empty() {
                 expanded.push(trimmed.to_string());
             }
+            start = end + 1;
         }
     }
 
     expanded
+}
+
+/// Positions of each `{` and its closing `}`. Unmatched braces, escaped ones
+/// and ones inside a `[...]` class do not group anything.
+fn matched_braces(pattern: &str) -> Vec<(usize, usize)> {
+    let chars: Vec<(usize, char)> = pattern.char_indices().collect();
+    let mut open = Vec::new();
+    let mut pairs = Vec::new();
+    let mut i = 0;
+    while i < chars.len() {
+        let (pos, c) = chars[i];
+        match c {
+            // A path separator on Windows, an escape everywhere else
+            '\\' if !std::path::is_separator('\\') => i += 1,
+            '[' => {
+                // The first member may be `]`, so look for the end after it
+                let negated = matches!(chars.get(i + 1), Some((_, '!' | '^')));
+                let from = i + 2 + usize::from(negated);
+                if let Some(len) = chars.iter().skip(from).position(|&(_, c)| c == ']') {
+                    i = from + len;
+                }
+            }
+            '{' => open.push(pos),
+            '}' => {
+                if let Some(start) = open.pop() {
+                    pairs.push((start, pos));
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    pairs
 }
