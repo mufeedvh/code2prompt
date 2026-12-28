@@ -179,3 +179,17 @@ fn test_command_helper(basic_test_env: BasicTestEnv) {
     let output = basic_test_env.read_output();
     assert!(!output.is_empty(), "Output should not be empty");
 }
+
+/// A config file that cannot be parsed is reported instead of silently skipped
+#[rstest]
+fn test_invalid_config_is_reported(basic_test_env: BasicTestEnv) {
+    let dir = basic_test_env.dir.path();
+    std::fs::write(dir.join(".c2pconfig"), "line_numbers = yes\n").unwrap();
+
+    basic_test_env
+        .command()
+        .current_dir(dir)
+        .assert()
+        .success()
+        .stderr(contains("Failed to parse TOML config file"));
+}
