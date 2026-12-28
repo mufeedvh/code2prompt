@@ -1,15 +1,15 @@
 //! Template system for customizable prompt generation.
 //!
 //! This module provides the core template rendering functionality using the Handlebars templating engine.
-//! It supports dynamic content generation with built-in variables for code content, file metadata, and 
-//! project structure. The system includes utilities for template validation, variable extraction, and 
+//! It supports dynamic content generation with built-in variables for code content, file metadata, and
+//! project structure. The system includes utilities for template validation, variable extraction, and
 //! output management.
 //!
 //! ## Available Template Variables
 //!
 //! Templates can use the following built-in variables:
 //! - `absolute_code_path` - Absolute path to the code directory
-//! - `source_tree` - Directory structure visualization  
+//! - `source_tree` - Directory structure visualization
 //! - `files` - Collection of processed files with metadata
 //! - `path` - Relative file paths
 //! - `code` - File contents
@@ -36,6 +36,7 @@ use anyhow::{Result, anyhow};
 use handlebars::{Handlebars, handlebars_helper, no_escape};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 use std::io::Write;
 
 // CommonMark 4.5: a fence is closed only by a run of backticks at least as long
@@ -50,6 +51,9 @@ handlebars_helper!(code_fence: |content: str| {
 /// Sets up a Handlebars instance with HTML escaping disabled (using `no_escape`)
 /// and registers the provided template string under the specified name. This is
 /// the primary setup function for template rendering in the code2prompt system.
+///
+/// CRLF and bare CR line endings in the template are normalized to LF (including
+/// in custom templates); `{{code}}` file contents are not modified.
 ///
 /// # Arguments
 ///
@@ -79,8 +83,16 @@ pub fn handlebars_setup(template_str: &str, template_name: &str) -> Result<Handl
     handlebars.register_escape_fn(no_escape);
     handlebars.register_helper("code_fence", Box::new(code_fence));
 
+    // Normalize template line endings so rendered output is identical across
+    // platforms, even when templates are checked out with CRLF on Windows.
+    let template_str = if template_str.contains('\r') {
+        Cow::Owned(template_str.replace("\r\n", "\n").replace('\r', "\n"))
+    } else {
+        Cow::Borrowed(template_str)
+    };
+
     handlebars
-        .register_template_string(template_name, template_str)
+        .register_template_string(template_name, template_str.as_ref())
         .map_err(|e| anyhow!("Failed to register template: {}", e))?;
 
     Ok(handlebars)
