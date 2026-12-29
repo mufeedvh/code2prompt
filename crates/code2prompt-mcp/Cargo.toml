@@ -1,6 +1,6 @@
 [package]
 name = "code2prompt-mcp"
-version = "4.4.0"
+version = "5.0.0"
 edition = "2024"
 description = "MCP (Model Context Protocol) server for code2prompt, built on the official Rust SDK (rmcp)"
 license = "MIT"
@@ -16,7 +16,7 @@ keywords = ["mcp", "llm", "prompt", "code", "agent"]
 categories = ["command-line-utilities", "development-tools"]
 
 [dependencies]
-code2prompt_core = { path = "../code2prompt-core", version = "4.4.0" }
+code2prompt_core = { path = "../code2prompt-core", version = "5.0.0" }
 rmcp = { workspace = true }
 anyhow = { workspace = true }
 serde = { workspace = true }
