@@ -85,11 +85,15 @@ fn combined_flags(#[case] format: OutputFormat) {
     }
     match format {
         OutputFormat::Markdown => assert!(output.prompt.contains("Code Map:")),
-        OutputFormat::Xml => assert!(output.prompt.contains("<files>")),
+        OutputFormat::Xml => {
+            assert!(output.prompt.contains("<code-map>"));
+            assert!(output.prompt.contains("<files>"));
+        }
         OutputFormat::Json => {
             let json: serde_json::Value = serde_json::from_str(&output.prompt).unwrap();
             assert_eq!(json["token_count"], output.token_count);
             assert!(json["code_map"][0]["entities"].is_array());
+            assert!(json["prompt"].as_str().unwrap().contains("<code-map>"));
         }
     }
 }

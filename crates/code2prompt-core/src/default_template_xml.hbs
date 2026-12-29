@@ -4,6 +4,18 @@
 {{source_tree}}
 </source-tree>
 
+{{#if code_map}}
+<code-map>
+{{#each code_map}}
+  <file path="{{path}}">
+{{#each entities}}
+    {{kind}} {{name}}{{#if signature}} `{{signature}}`{{/if}} (lines {{start_line}}-{{end_line}})
+{{/each}}
+  </file>
+{{/each}}
+</code-map>
+
+{{/if}}
 <files>
 {{#each files}}
 {{#if code}}
