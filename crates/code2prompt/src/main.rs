@@ -182,7 +182,7 @@ fn emit_cli_results(
     }
 
     // ~~~ Token Map Display ~~~
-    if args.token_map {
+    if session.config.token_map_enabled {
         let max_lines = args.token_map_lines.unwrap_or_else(|| {
             terminal_size::terminal_size()
                 .map(|(_, terminal_size::Height(h))| {
