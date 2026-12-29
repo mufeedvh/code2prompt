@@ -262,14 +262,11 @@ fn expand_comma_separated_patterns(patterns: &[String]) -> Vec<String> {
     let mut expanded = Vec::new();
 
     for pattern in patterns {
-        // Split on commas, except those inside braces (`*.{js,ts}`)
-        let braces = matched_braces(pattern);
-        let commas = pattern
-            .match_indices(',')
-            .map(|(i, _)| i)
-            .filter(|&i| !braces.iter().any(|&(open, close)| open < i && i < close));
         let mut start = 0;
-        for end in commas.chain([pattern.len()]) {
+        for end in pattern_separators(pattern)
+            .into_iter()
+            .chain([pattern.len()])
+        {
             let trimmed = pattern[start..end].trim();
             if !trimmed.is_empty() {
                 expanded.push(trimmed.to_string());
@@ -281,12 +278,10 @@ fn expand_comma_separated_patterns(patterns: &[String]) -> Vec<String> {
     expanded
 }
 
-/// Positions of each `{` and its closing `}`. Unmatched braces, escaped ones
-/// and ones inside a `[...]` class do not group anything.
-fn matched_braces(pattern: &str) -> Vec<(usize, usize)> {
-    let chars: Vec<(usize, char)> = pattern.char_indices().collect();
+fn pattern_separators(pattern: &str) -> Vec<usize> {
+    let chars: Vec<_> = pattern.char_indices().collect();
     let mut open = Vec::new();
-    let mut pairs = Vec::new();
+    let mut commas = Vec::new();
     let mut i = 0;
     while i < chars.len() {
         let (pos, c) = chars[i];
@@ -301,15 +296,17 @@ fn matched_braces(pattern: &str) -> Vec<(usize, usize)> {
                     i = from + len;
                 }
             }
-            '{' => open.push(pos),
+            ',' => commas.push(pos),
+            // Only discard candidate separators once the brace is matched.
+            '{' => open.push(commas.len()),
             '}' => {
                 if let Some(start) = open.pop() {
-                    pairs.push((start, pos));
+                    commas.truncate(start);
                 }
             }
             _ => {}
         }
         i += 1;
     }
-    pairs
+    commas
 }

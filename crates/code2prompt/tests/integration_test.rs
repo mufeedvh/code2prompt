@@ -63,6 +63,36 @@ fn test_file_filtering(
     }
 }
 
+#[cfg(not(windows))]
+#[rstest]
+#[case::exclude(r"--exclude=foo\,bar.{js,ts},*.txt", false)]
+#[case::include(r"--include=foo\,bar.{js,ts},*.txt", true)]
+fn escaped_comma_in_pattern_list(#[case] pattern: &str, #[case] selected: bool) {
+    let env = BasicTestEnv::new();
+    let dir = env.dir.path();
+    for name in ["foo,bar.js", "foo,bar.ts", "notes.txt", "bar.js", "keep.md"] {
+        create_temp_file(dir, name, &format!("content {name}"));
+    }
+    env.command()
+        .current_dir(dir)
+        .env("HOME", dir)
+        .env("XDG_CONFIG_HOME", dir)
+        .arg(pattern)
+        .assert()
+        .success();
+
+    let output = env.read_output();
+    for name in ["foo,bar.js", "foo,bar.ts", "notes.txt"] {
+        assert_eq!(
+            output.contains(&format!("content {name}")),
+            selected,
+            "{name}"
+        );
+    }
+    assert_eq!(output.contains("content bar.js"), !selected);
+    assert_eq!(output.contains("content keep.md"), !selected);
+}
+
 /// Test include/exclude combination with exclude priority
 #[rstest]
 fn test_include_exclude_with_exclude_priority(basic_test_env: BasicTestEnv) {
