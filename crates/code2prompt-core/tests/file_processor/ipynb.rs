@@ -1,4 +1,5 @@
 use code2prompt_core::file_processor::*;
+use rstest::rstest;
 use std::path::PathBuf;
 
 #[test]
@@ -169,4 +170,29 @@ fn with_fallback() {
 
     // Should fallback to raw text
     assert!(result.contains("invalid notebook content"));
+}
+
+#[rstest]
+#[case::language_info(r#"{"language_info": {"name": "R"}}"#, "r")]
+#[case::kernelspec(
+    r#"{"kernelspec": {"name": "julia-1.11", "language": "julia"}}"#,
+    "julia"
+)]
+#[case::language_info_wins(
+    r#"{"kernelspec": {"language": "python"}, "language_info": {"name": "scala"}}"#,
+    "scala"
+)]
+#[case::no_language("{}", "python")]
+fn code_fence_uses_notebook_language(#[case] metadata: &str, #[case] language: &str) {
+    let content =
+        format!(r#"{{"cells": [{{"cell_type": "code", "source": "x"}}], "metadata": {metadata}}}"#);
+
+    let result = JupyterNotebookProcessor::default()
+        .process(content.as_bytes(), &PathBuf::from("test.ipynb"))
+        .unwrap();
+
+    assert!(
+        result.contains(&format!("```{language}\nx\n```")),
+        "{result}"
+    );
 }

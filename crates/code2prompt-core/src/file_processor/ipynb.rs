@@ -36,6 +36,18 @@ impl JupyterNotebookProcessor {
         }
     }
 
+    fn code_language(notebook: &Value) -> String {
+        [
+            "/metadata/language_info/name",
+            "/metadata/kernelspec/language",
+        ]
+        .iter()
+        .filter_map(|pointer| notebook.pointer(pointer)?.as_str())
+        .find_map(|name| name.split_whitespace().next())
+        .unwrap_or("python")
+        .to_lowercase()
+    }
+
     fn append_outputs(output: &mut String, cell: &Value) {
         let Some(outputs) = cell.get("outputs").and_then(|v| v.as_array()) else {
             return;
@@ -150,6 +162,7 @@ impl FileProcessor for JupyterNotebookProcessor {
             return Ok(output);
         }
 
+        let language = Self::code_language(&notebook);
         let max_cells_to_show = self.config.max_code_cells.min(code_cells.len());
 
         for (idx, cell) in code_cells.iter().take(max_cells_to_show).enumerate() {
@@ -159,7 +172,7 @@ impl FileProcessor for JupyterNotebookProcessor {
             if let Some(source) = cell.get("source") {
                 let code = Self::extract_source(source);
 
-                output.push_str("```python\n");
+                output.push_str(&format!("```{}\n", language));
                 output.push_str(&code);
                 if !code.ends_with('\n') {
                     output.push('\n');
