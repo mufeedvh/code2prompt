@@ -61,10 +61,19 @@ impl FilterEngine {
         !self.include_globset.is_empty()
     }
 
-    /// Check if a file is excluded by exclude patterns
+    /// Check if a path, or a directory containing it, is excluded by exclude patterns
     pub fn is_excluded(&self, path: &Path) -> bool {
-        self.exclude_globset.is_match(path)
+        matches_path_or_parent(&self.exclude_globset, path)
     }
+}
+
+fn matches_path_or_parent(globset: &GlobSet, path: &Path) -> bool {
+    globset.is_match(path)
+        || path
+            .ancestors()
+            .skip(1)
+            .filter(|parent| !parent.as_os_str().is_empty())
+            .any(|parent| globset.is_match(parent))
 }
 
 /// Constructs a `GlobSet` from a list of glob patterns.
@@ -155,6 +164,7 @@ pub fn build_globset(patterns: &[String]) -> GlobSet {
 /// # Behavior
 ///
 /// When both include and exclude patterns match, exclude patterns take precedence.
+/// Excluding a directory also excludes everything inside it.
 /// Returns filtered decision for path processing pipeline.
 pub fn should_include_file(
     path: &Path,
@@ -163,7 +173,7 @@ pub fn should_include_file(
 ) -> bool {
     // ~~~ Matching ~~~
     let included = include_globset.is_match(path);
-    let excluded = exclude_globset.is_match(path);
+    let excluded = matches_path_or_parent(exclude_globset, path);
 
     // ~~~ Decision ~~~
     let result = match (included, excluded) {

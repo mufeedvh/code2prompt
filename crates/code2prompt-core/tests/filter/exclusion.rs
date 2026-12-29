@@ -11,6 +11,7 @@ fn single_file(#[case] pattern: &str, #[case] path: &str) {
 #[rstest]
 #[case::path_patterns("lowercase/{*.txt,*.py}")]
 #[case::folders("**/lowercase/**")]
+#[case::folder_name("lowercase")]
 fn skips_lowercase_folder(#[case] pattern: &str) {
     let expected = &[
         "uppercase/FOO.py",
