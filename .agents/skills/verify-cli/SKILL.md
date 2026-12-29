@@ -20,5 +20,8 @@ Run `cargo test --locked -p code2prompt --test <target>` from the root.
   at the requested destination.
   Check `--output-file -` with and without `--quiet`. Avoid the real clipboard.
 - For TUI changes, test model transitions and affected rendering or idle behavior.
+- Check keyboard behavior and rendered colors with and without optional views.
+  For example, check Files, Imports and Calls when changing Selection navigation.
+  Changes confined to noninteractive CLI output need no TUI shortcuts.
 
 Finish with the shared Rust checks in `AGENTS.md`.
