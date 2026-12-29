@@ -266,19 +266,51 @@ fn expand_comma_separated_patterns(patterns: &[String]) -> Vec<String> {
     let mut expanded = Vec::new();
 
     for pattern in patterns {
-        // If the pattern contains braces, don't split on commas (preserve brace expansion)
-        if pattern.contains('{') && pattern.contains('}') {
-            expanded.push(pattern.clone());
-        } else {
-            // Split on commas for regular patterns
-            for part in pattern.split(',') {
-                let trimmed = part.trim();
-                if !trimmed.is_empty() {
-                    expanded.push(trimmed.to_string());
-                }
+        let mut start = 0;
+        for end in pattern_separators(pattern)
+            .into_iter()
+            .chain([pattern.len()])
+        {
+            let trimmed = pattern[start..end].trim();
+            if !trimmed.is_empty() {
+                expanded.push(trimmed.to_string());
             }
+            start = end + 1;
         }
     }
 
     expanded
+}
+
+fn pattern_separators(pattern: &str) -> Vec<usize> {
+    let chars: Vec<_> = pattern.char_indices().collect();
+    let mut open = Vec::new();
+    let mut commas = Vec::new();
+    let mut i = 0;
+    while i < chars.len() {
+        let (pos, c) = chars[i];
+        match c {
+            // A path separator on Windows, an escape everywhere else
+            '\\' if !std::path::is_separator('\\') => i += 1,
+            '[' => {
+                // The first member may be `]`, so look for the end after it
+                let negated = matches!(chars.get(i + 1), Some((_, '!' | '^')));
+                let from = i + 2 + usize::from(negated);
+                if let Some(len) = chars.iter().skip(from).position(|&(_, c)| c == ']') {
+                    i = from + len;
+                }
+            }
+            ',' => commas.push(pos),
+            // Only discard candidate separators once the brace is matched.
+            '{' => open.push(commas.len()),
+            '}' => {
+                if let Some(start) = open.pop() {
+                    commas.truncate(start);
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    commas
 }
