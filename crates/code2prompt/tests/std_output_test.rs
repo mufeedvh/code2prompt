@@ -318,3 +318,27 @@ fn test_stdout_fixture_setup(stdout_test_env: StdoutTestEnv) {
 
     debug!("✓ Stdout fixture setup test passed");
 }
+
+#[rstest]
+#[case::enabled(true)]
+#[case::disabled(false)]
+fn config_controls_token_map(stdout_test_env: StdoutTestEnv, #[case] enabled: bool) {
+    let dir = stdout_test_env.dir.path();
+    create_temp_file(dir, "main.rs", "fn main() {}");
+    create_temp_file(dir, ".c2pconfig", &format!("token_map_enabled = {enabled}"));
+
+    let mut cmd = assert_cmd::cargo::cargo_bin_cmd!("code2prompt");
+    let assertion = cmd
+        .current_dir(dir)
+        .env("HOME", dir)
+        .env("XDG_CONFIG_HOME", dir)
+        .arg(".")
+        .assert()
+        .success();
+
+    // The token map is the only thing on stderr that names files
+    assert_eq!(
+        contains("main.rs").eval(&String::from_utf8_lossy(&assertion.get_output().stderr)),
+        enabled
+    );
+}
