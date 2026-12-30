@@ -546,6 +546,25 @@ mod subdirectory {
     }
 
     #[test]
+    fn staged_and_branch_diffs_preserve_indentation_changes() {
+        let (temp_dir, repo) = repo_with_feature_branch();
+        commit_files(&repo, "if ready:\n    prepare()\nsend()\n");
+        let updated = "if ready:\n    prepare()\n    send()\n";
+        let subdirectory = temp_dir.path().join("app/[id]");
+        fs::write(subdirectory.join("page.txt"), updated).unwrap();
+        let mut index = repo.index().unwrap();
+        index.add_path(Path::new("app/[id]/page.txt")).unwrap();
+        index.write().unwrap();
+        let staged = get_git_diff(&subdirectory).unwrap();
+
+        commit_files(&repo, updated);
+        let branch = get_git_diff_between_branches(&subdirectory, "HEAD^", "HEAD").unwrap();
+        for diff in [staged, branch] {
+            assert!(diff.contains("-send()\n+    send()\n"), "{diff}");
+        }
+    }
+
+    #[test]
     fn branch_diff_is_limited_to_the_subdirectory() {
         let (temp_dir, _repo) = repo_with_feature_branch();
         let subdirectory = temp_dir.path().join("app/[id]");

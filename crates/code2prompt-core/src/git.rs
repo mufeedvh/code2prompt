@@ -55,7 +55,6 @@ fn open_repository(path: &Path) -> Result<(Repository, PathBuf)> {
 /// Diff options limited to `subpath`, or to the whole repository when it is empty.
 fn diff_options(subpath: &Path) -> DiffOptions {
     let mut options = DiffOptions::new();
-    options.ignore_whitespace(true);
     if !subpath.as_os_str().is_empty() {
         // Treat directory names such as `[id]` literally.
         options.disable_pathspec_match(true).pathspec(subpath);
