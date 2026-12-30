@@ -197,9 +197,15 @@ fn discover_files(
                 && entry_match
                 && let Ok(metadata) = entry.metadata()
             {
+                // A file passed as the root is empty relative to itself.
+                let relative_path = if relative_path.as_os_str().is_empty() {
+                    path.file_name().map(PathBuf::from).unwrap_or_default()
+                } else {
+                    relative_path.to_path_buf()
+                };
                 files_to_process.push(FileToProcess {
                     absolute_path: path.to_path_buf(),
-                    relative_path: relative_path.to_path_buf(),
+                    relative_path,
                     metadata,
                 });
             }
