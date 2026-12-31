@@ -97,3 +97,23 @@ fn combined_flags(#[case] format: OutputFormat) {
         }
     }
 }
+
+#[test]
+fn file_as_root_is_compressed() {
+    let dir = project();
+    let config = Code2PromptConfig::builder()
+        .path(dir.path().join("app.ts"))
+        .compress(true)
+        .entity_map(true)
+        .build()
+        .unwrap();
+    let mut s = Code2PromptSession::new(config);
+    let out = s.generate_prompt().unwrap();
+    assert!(!out.prompt.contains("console.log"), "{}", out.prompt);
+    assert!(
+        out.prompt.contains("`app.ts`:\n  - class Service"),
+        "{}",
+        out.prompt
+    );
+    assert_eq!(out.files, ["app.ts"]);
+}

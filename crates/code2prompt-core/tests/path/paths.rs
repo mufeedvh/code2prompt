@@ -31,3 +31,28 @@ fn absolute_when_enabled(simple_dir_structure: TempDir) {
             .all(|file| file.path.starts_with(abs_path.to_str().unwrap()))
     );
 }
+
+#[rstest]
+fn file_as_root_keeps_its_name(simple_dir_structure: TempDir) {
+    let root = simple_dir_structure.path().join("subdir/file2.txt");
+    let (tree_str, files) = traverse_directory(&base_config(&root), None).unwrap();
+
+    assert_eq!(tree_str.trim(), "file2.txt");
+    assert_eq!(files.len(), 1);
+    assert_eq!(files[0].path, "file2.txt");
+    assert_eq!(files[0].code, "Content 2");
+}
+
+#[rstest]
+fn file_as_root_is_absolute_when_enabled(simple_dir_structure: TempDir) {
+    let root = simple_dir_structure.path().join("subdir/file2.txt");
+    let mut config = base_config(&root);
+    config.absolute_path = true;
+    let (_, files) = traverse_directory(&config, None).unwrap();
+
+    assert_eq!(files.len(), 1);
+    assert_eq!(
+        files[0].path,
+        root.canonicalize().unwrap().to_str().unwrap()
+    );
+}
