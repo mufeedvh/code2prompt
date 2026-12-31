@@ -111,6 +111,51 @@ fn main() {
     }
 
     #[test]
+    fn lists_code_map_before_files() {
+        use code2prompt_core::template::{handlebars_setup, render_template};
+        let template_str = include_str!("../src/default_template_xml.hbs");
+        let handlebars = handlebars_setup(template_str, "xml").unwrap();
+        let data = serde_json::json!({
+            "absolute_code_path": "/some/path",
+            "source_tree": "main.rs",
+            "code_map": [{
+                "path": "main.rs",
+                "entities": [
+                    {"kind": "struct", "name": "App", "start_line": 1, "end_line": 1},
+                    {
+                        "kind": "function",
+                        "name": "main",
+                        "signature": "fn main()",
+                        "start_line": 3,
+                        "end_line": 5
+                    }
+                ]
+            }],
+            "files": []
+        });
+        let rendered = render_template(&handlebars, "xml", &data).unwrap();
+
+        assert_eq!(
+            rendered,
+            r#"<directory>/some/path</directory>
+
+<source-tree>
+main.rs
+</source-tree>
+
+<code-map>
+  <file path="main.rs">
+    struct App (lines 1-1)
+    function main `fn main()` (lines 3-5)
+  </file>
+</code-map>
+
+<files>
+</files>"#
+        );
+    }
+
+    #[test]
     fn ignores_markdown_codeblock_setting() {
         use code2prompt_core::template::{handlebars_setup, render_template};
         let template_str = include_str!("../src/default_template_xml.hbs");
