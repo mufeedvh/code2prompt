@@ -65,6 +65,27 @@ mod diff {
     }
 
     #[test]
+    fn repository_without_commits() {
+        let temp_dir = TempDir::new().expect("Failed to create temp dir");
+        let repo_path = temp_dir.path();
+        let repo = Repository::init(repo_path).expect("Failed to initialize repository");
+
+        let diff = get_git_diff(repo_path).expect("Failed to get git diff");
+        assert_eq!(diff, "no diff between HEAD and index");
+
+        fs::write(repo_path.join("test_file.txt"), "Staged content\n")
+            .expect("Failed to write to test file");
+        let mut index = repo.index().expect("Failed to get repository index");
+        index
+            .add_path("test_file.txt".as_ref())
+            .expect("Failed to add file to index");
+        index.write().expect("Failed to write index");
+
+        let diff = get_git_diff(repo_path).expect("Failed to get git diff");
+        assert!(diff.contains("+Staged content"));
+    }
+
+    #[test]
     fn between_branches() {
         // Create a temporary directory
         let temp_dir = TempDir::new().expect("Failed to create temp dir");

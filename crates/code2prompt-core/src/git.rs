@@ -6,7 +6,7 @@
 //! - Repository validation and reference checking
 
 use anyhow::{Context, Result};
-use git2::{DiffOptions, Repository};
+use git2::{DiffOptions, ErrorCode, Repository};
 use log::info;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -81,17 +81,21 @@ fn diff_options(subpath: &Path) -> DiffOptions {
 /// 
 /// Returns error if:
 /// - Repository is invalid or cannot be opened
-/// - HEAD reference is missing or corrupt
+/// - HEAD reference is corrupt
 /// - Git operations fail during diff generation
 pub fn get_git_diff(repo_path: &Path) -> Result<String> {
     let (repo, subpath) = open_repository(repo_path)?;
 
-    let head = repo.head().context("Failed to get repository head")?;
-    let head_tree = head.peel_to_tree().context("Failed to peel to tree")?;
+    // Without a first commit there is no HEAD tree, so everything staged is new.
+    let head_tree = match repo.head() {
+        Ok(head) => Some(head.peel_to_tree().context("Failed to peel to tree")?),
+        Err(error) if error.code() == ErrorCode::UnbornBranch => None,
+        Err(error) => return Err(error).context("Failed to get repository head"),
+    };
 
     // Generate diff for staged changes (HEAD vs. index)
     let staged_diff = repo
-        .diff_tree_to_index(Some(&head_tree), None, Some(&mut diff_options(&subpath)))
+        .diff_tree_to_index(head_tree.as_ref(), None, Some(&mut diff_options(&subpath)))
         .context("Failed to generate diff for staged changes")?;
 
     let mut staged_diff_text = Vec::new();
