@@ -34,9 +34,16 @@ fn accepts_follow_symlinks(simple_dir_structure: TempDir) {
 
 #[cfg(not(feature = "entity-map"))]
 #[rstest]
-fn compression_requires_entity_map(simple_dir_structure: TempDir) {
+#[case::entity_map(true, false)]
+#[case::compress(false, true)]
+fn code_map_options_require_entity_map(
+    simple_dir_structure: TempDir,
+    #[case] entity_map: bool,
+    #[case] compress: bool,
+) {
     let mut config = base_config(simple_dir_structure.path());
-    config.compress = true;
+    config.entity_map = entity_map;
+    config.compress = compress;
     let err = traverse_directory(&config, None).unwrap_err();
     assert!(err.to_string().contains("entity-map"));
 }
