@@ -31,6 +31,30 @@ fn test_output_default(stdout_test_env: StdoutTestEnv) {
     debug!("✓ Default stdout output test passed");
 }
 
+// ~~~ Empty Selection ~~~
+#[rstest]
+#[case::no_match(&["-i", "*.zzz"], true)]
+#[case::deselected(&["--deselected"], true)]
+#[case::quiet(&["-i", "*.zzz", "--quiet"], false)]
+#[case::some_files(&["-i", "*.py"], false)]
+fn warns_on_stderr_when_no_file_is_selected(
+    stdout_test_env: StdoutTestEnv,
+    #[case] args: &[&str],
+    #[case] warns: bool,
+) {
+    let warning = "The prompt contains no files.";
+    assert_cmd::cargo::cargo_bin_cmd!("code2prompt")
+        .current_dir(stdout_test_env.path())
+        .arg(".")
+        .args(args)
+        .assert()
+        .success()
+        .stdout(contains(warning).not())
+        .stderr(predicate::function(|stderr: &str| {
+            stderr.contains(warning) == warns
+        }));
+}
+
 /// ~~~ Stdout Configurations ~~~
 #[rstest]
 #[case("explicit_dash", vec!["-O", "-", "--no-clipboard"], vec!["test.py", "print('Hello, World!')", "README.md", "# Test Project"], vec!["✓","▹▹▹▹▸ Done!","Estimated token count:","Copied to clipboard successfully"], true)]
