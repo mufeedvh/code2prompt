@@ -389,3 +389,45 @@ mod git_diff {
         );
     }
 }
+
+mod token_estimate {
+    use super::*;
+    use code2prompt_core::template::OutputFormat;
+    use code2prompt_core::tokenizer::{TokenizerType, count_tokens};
+    use rstest::rstest;
+
+    #[rstest]
+    #[case::markdown(OutputFormat::Markdown, false, false)]
+    #[case::markdown_with_line_numbers(OutputFormat::Markdown, true, false)]
+    #[case::markdown_without_fences(OutputFormat::Markdown, false, true)]
+    #[case::xml(OutputFormat::Xml, false, false)]
+    fn counts_the_header_of_each_file(
+        #[case] output_format: OutputFormat,
+        #[case] line_numbers: bool,
+        #[case] no_codeblock: bool,
+    ) {
+        let dir = TempDir::new().unwrap();
+        let files = 50;
+        for i in 0..files {
+            let source = format!("pub fn handler_{i}() -> u32 {{\n    {i}\n}}\n");
+            fs::write(dir.path().join(format!("handler_{i}.rs")), source).unwrap();
+        }
+        let config = Code2PromptConfig::builder()
+            .path(dir.path())
+            .output_format(output_format)
+            .line_numbers(line_numbers)
+            .no_codeblock(no_codeblock)
+            .build()
+            .unwrap();
+
+        let rendered = Code2PromptSession::new(config).generate_prompt().unwrap();
+        let actual = count_tokens(&rendered.prompt, &TokenizerType::Cl100kBase);
+
+        // Token boundaries around the code may differ by about one token per file.
+        assert!(
+            rendered.token_count.abs_diff(actual) <= files,
+            "estimated {} tokens, the prompt has {actual}",
+            rendered.token_count
+        );
+    }
+}

@@ -13,7 +13,7 @@ use crate::entity_map::FileCodeMap;
 use crate::git::{
     get_git_diff, get_git_diff_between_branches, get_git_diff_file_paths, get_git_log,
 };
-use crate::path::{FileEntry, display_name, traverse_directory_with_stats, wrap_code_block};
+use crate::path::{FileEntry, display_name, traverse_directory_with_stats};
 use crate::selection::SelectionEngine;
 use crate::template::{OutputFormat, handlebars_setup, render_template};
 use crate::tokenizer::{TokenizerType, count_tokens};
@@ -484,33 +484,29 @@ impl Code2PromptSession {
         files_token_count + structural_tokens
     }
 
-    /// Estimate template overhead by rendering with empty file contents.
+    /// Estimate template overhead by rendering with a placeholder for file contents.
     /// Content-dependent template branches can differ from the actual prompt.
     fn calculate_structural_tokens(&self, tokenizer_type: &TokenizerType) -> usize {
-        // Create skeleton file entries (empty code, but same structure/metadata)
+        // Create skeleton file entries (blank code, but same structure/metadata)
         let skeleton_files: Option<Vec<FileEntry>> = self.data.files.as_ref().map(|files| {
             files
                 .iter()
-                .map(|file| {
-                    // Create empty code block with same wrapping structure
-                    let empty_code_block = wrap_code_block("", self.config.line_numbers);
-
-                    FileEntry {
-                        path: file.path.clone(),
-                        extension: file.extension.clone(),
-                        code: empty_code_block,
-                        token_count: 0,
-                        metadata: file.metadata,
-                        mod_time: file.mod_time,
-                        // Keep entities so the code map is counted in the
-                        // structural token total.
-                        entities: file.entities.clone(),
-                    }
+                .map(|file| FileEntry {
+                    path: file.path.clone(),
+                    extension: file.extension.clone(),
+                    // Templates skip a file without code, including its header.
+                    code: " ".to_string(),
+                    token_count: 0,
+                    metadata: file.metadata,
+                    mod_time: file.mod_time,
+                    // Keep entities so the code map is counted in the
+                    // structural token total.
+                    entities: file.entities.clone(),
                 })
                 .collect()
         });
 
-        // Build skeleton template context (same structure, but with empty file contents)
+        // Build skeleton template context (same structure, but with blank file contents)
         let skeleton_context = TemplateContext {
             absolute_code_path: self.data.absolute_code_path.as_deref().unwrap_or("unknown"),
             source_tree: &self.data.source_tree,
