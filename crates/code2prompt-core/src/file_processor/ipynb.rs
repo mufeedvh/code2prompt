@@ -9,6 +9,7 @@
 //! This provides LLMs with notebook structure context without overwhelming them with all cells.
 
 use super::{DefaultTextProcessor, FileProcessor, IpynbProcessorConfig};
+use crate::util::markdown_code_fence;
 use anyhow::{Context, Result};
 use serde_json::Value;
 use std::path::Path;
@@ -172,12 +173,13 @@ impl FileProcessor for JupyterNotebookProcessor {
             if let Some(source) = cell.get("source") {
                 let code = Self::extract_source(source);
 
-                output.push_str(&format!("```{}\n", language));
+                let fence = markdown_code_fence(&code);
+                output.push_str(&format!("{fence}{language}\n"));
                 output.push_str(&code);
                 if !code.ends_with('\n') {
                     output.push('\n');
                 }
-                output.push_str("```\n\n");
+                output.push_str(&format!("{fence}\n\n"));
             }
 
             if self.config.include_outputs {

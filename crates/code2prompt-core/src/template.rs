@@ -32,6 +32,7 @@
 //! let output = render_template(&handlebars, "analysis", &data)?;
 //! # Ok::<(), anyhow::Error>(())
 //! ```
+use crate::util::markdown_code_fence;
 use anyhow::{Result, anyhow};
 use handlebars::{Handlebars, handlebars_helper, no_escape};
 use regex::Regex;
@@ -39,12 +40,7 @@ use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use std::io::Write;
 
-// CommonMark 4.5: a fence is closed only by a run of backticks at least as long
-// as its own, so it has to be longer than any run inside the block.
-handlebars_helper!(code_fence: |content: str| {
-    let longest = content.split(|c| c != '`').map(str::len).max().unwrap_or(0);
-    "`".repeat(3.max(longest + 1))
-});
+handlebars_helper!(code_fence: |content: str| markdown_code_fence(content));
 
 /// Creates and configures a Handlebars template engine instance.
 ///
