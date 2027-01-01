@@ -366,3 +366,45 @@ fn config_controls_token_map(stdout_test_env: StdoutTestEnv, #[case] enabled: bo
         enabled
     );
 }
+
+/// ~~~ Broken Pipe ~~~
+#[rstest]
+fn test_stdout_closed_by_reader_exits_without_a_panic(stdout_test_env: StdoutTestEnv) {
+    use std::io::Read;
+    use std::process::{Command, Stdio};
+
+    let dir = stdout_test_env.dir.path();
+    let home = tempfile::tempdir().unwrap();
+    std::fs::write(dir.join("big.txt"), "A".repeat(1 << 20)).unwrap();
+
+    let mut child = Command::new(env!("CARGO_BIN_EXE_code2prompt"))
+        .current_dir(dir)
+        .arg(".")
+        .args(["-O", "-", "--no-clipboard", "--quiet"])
+        .env("HOME", home.path())
+        .env("USERPROFILE", home.path())
+        .env("XDG_CONFIG_HOME", home.path())
+        .env("GIT_CONFIG_GLOBAL", home.path().join("gitconfig"))
+        .env("GIT_CONFIG_SYSTEM", home.path().join("gitconfig-system"))
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn code2prompt");
+    {
+        let mut stdout = child.stdout.take().expect("child stdout");
+        let mut buf = [0u8; 256];
+
+        stdout
+            .read_exact(&mut buf)
+            .expect("read initial prompt output");
+    }
+    let output = child.wait_with_output().expect("wait for code2prompt");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        output.status.success(),
+        "exit status {:?}, stderr: {stderr}",
+        output.status
+    );
+    assert!(!stderr.contains("panicked"), "stderr: {stderr}");
+    assert!(!stderr.contains("Broken pipe"), "stderr: {stderr}");
+}

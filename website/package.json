@@ -29,7 +29,7 @@
     "@types/react-dom": "^19.3.0",
     "asciinema-player": "3.19.0",
     "astro": "7.5.3",
-    "marked": "^17.0.6",
+    "marked": "^18.4.5",
     "prismjs": "^1.30.0",
     "rehype-mathjax": "^7.1.0",
     "remark-math": "^6.0.0",
