@@ -34,8 +34,7 @@
 //! ```
 use crate::util::markdown_code_fence;
 use anyhow::{Result, anyhow};
-use handlebars::{Handlebars, handlebars_helper, no_escape};
-use regex::Regex;
+use handlebars::{Handlebars, Template, handlebars_helper, no_escape, template::TemplateElement};
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use std::io::Write;
@@ -94,6 +93,26 @@ pub fn handlebars_setup(template_str: &str, template_name: &str) -> Result<Handl
     Ok(handlebars)
 }
 
+/// Built-in template names and their descriptions.
+pub const BUILTIN_VARIABLES: &[(&str, &str)] = &[
+    ("absolute_code_path", "Path to the codebase directory"),
+    ("source_tree", "Directory tree structure"),
+    ("files", "Array of file objects with content"),
+    ("git_diff", "Git diff output (if enabled)"),
+    ("git_diff_branch", "Git diff between branches"),
+    ("git_log_branch", "Git log between branches"),
+    ("no_codeblock", "Disable Markdown code fences"),
+    ("path", "File path (available in {{#each files}} context)"),
+    (
+        "code",
+        "File content (available in {{#each files}} context)",
+    ),
+    (
+        "extension",
+        "File extension (available in {{#each files}} context)",
+    ),
+];
+
 /// Identifies unrecognized template variables that may require user definition.
 ///
 /// Scans a Handlebars template string and extracts variable names that are not part
@@ -104,7 +123,11 @@ pub fn handlebars_setup(template_str: &str, template_name: &str) -> Result<Handl
 /// - `absolute_code_path`, `source_tree`, `files`, `path`, `code`, `extension`
 /// - `no_codeblock`, `git_diff`, `git_diff_branch`, `git_log_branch`
 ///
-/// The Handlebars keywords `else` and `this` are skipped as well.
+/// The Handlebars keyword `this` is skipped as well.
+///
+/// Names inside `{{#each}}` and `{{#with}}` blocks are fields of the current item,
+/// such as `token_count` inside `{{#each files}}`, so they are not reported. A
+/// template that does not parse yields no variables.
 ///
 /// # Arguments
 ///
@@ -124,26 +147,56 @@ pub fn handlebars_setup(template_str: &str, template_name: &str) -> Result<Handl
 /// assert_eq!(undefined, vec!["custom_var", "another_custom"]);
 /// ```
 pub fn extract_undefined_variables(template: &str) -> Vec<String> {
-    let registered_identifiers = [
-        "absolute_code_path",
-        "source_tree",
-        "files",
-        "path",
-        "code",
-        "extension",
-        "no_codeblock",
-        "git_diff",
-        "git_diff_branch",
-        "git_log_branch",
-        // Handlebars syntax that looks like a variable
-        "else",
-        "this",
-    ];
-    let re = Regex::new(r"\{\{\s*(?P<var>[a-zA-Z_][a-zA-Z_0-9]*)\s*\}\}").unwrap();
-    re.captures_iter(template)
-        .map(|cap| cap["var"].to_string())
-        .filter(|var| !registered_identifiers.contains(&var.as_str()))
-        .collect()
+    let mut variables = extract_root_variables(template).unwrap_or_default();
+    variables.retain(|var| !BUILTIN_VARIABLES.iter().any(|(name, _)| var == name));
+    variables
+}
+
+/// Returns bare root references, including built-ins, in source order with repetitions.
+///
+/// # Errors
+///
+/// Returns the Handlebars syntax error if the template cannot be compiled.
+pub fn extract_root_variables(template: &str) -> Result<Vec<String>, handlebars::TemplateError> {
+    let template = Template::compile(template)?;
+    let mut variables = Vec::new();
+    collect_root_variables(&template, &mut variables);
+    Ok(variables)
+}
+
+/// Collects the plain identifiers that are looked up in the root context.
+fn collect_root_variables(template: &Template, variables: &mut Vec<String>) {
+    for element in &template.elements {
+        match element {
+            TemplateElement::Expression(tag) | TemplateElement::HtmlExpression(tag)
+                if tag.params.is_empty() && tag.hash.is_empty() =>
+            {
+                if let Some(name) = tag.name.as_name()
+                    && name != "this"
+                    && name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+                    && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                {
+                    variables.push(name.to_string());
+                }
+            }
+            TemplateElement::HelperBlock(block) => {
+                let changes_context = matches!(block.name.as_name(), Some("each" | "with"));
+                if !changes_context && let Some(body) = &block.template {
+                    collect_root_variables(body, variables);
+                }
+                // `{{else}}` renders in the surrounding context.
+                if let Some(inverse) = &block.inverse {
+                    collect_root_variables(inverse, variables);
+                }
+            }
+            TemplateElement::DecoratorBlock(block) | TemplateElement::PartialBlock(block) => {
+                if let Some(body) = &block.template {
+                    collect_root_variables(body, variables);
+                }
+            }
+            _ => {}
+        }
+    }
 }
 
 /// Renders a registered template with the provided context data.

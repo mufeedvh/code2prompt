@@ -241,6 +241,47 @@ fn entity_fields_do_not_hide_custom_variables_outside_the_loop() {
 }
 
 #[test]
+fn template_edits_preserve_values_and_refresh_only_after_valid_input() {
+    use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+
+    let (_dir, mut m) = fixture(OutputFormat::Markdown);
+    m.template.editor = code2prompt::model::EditorState::from_content(
+        "{{a}}{{source_tree}}{{#with metadata}}{{field}}{{/with}}{{a}}{{z}}",
+        "custom",
+    );
+    m.template.sync_variables_with_template();
+    assert_eq!(m.template.variables.missing_variables, ["a", "z"]);
+    assert_eq!(m.template.get_organized_variables()[0].name, "source_tree");
+
+    m = m.update(Message::VariableStartEditing("z".into())).0;
+    m = m.update(Message::VariableInputChar('Z')).0;
+    m = m.update(Message::VariableInputEnter).0;
+    let input = |key| Message::TemplateEditorInput(KeyEvent::new(key, KeyModifiers::NONE));
+    m = m.update(input(KeyCode::End)).0;
+    m = m.update(input(KeyCode::Backspace)).0;
+    assert!(!m.template.editor.is_valid);
+    assert_eq!(
+        m.template.editor.get_template_variables(),
+        ["a", "source_tree", "z"]
+    );
+
+    m = m.update(input(KeyCode::Char('}'))).0;
+    assert!(m.template.editor.is_valid);
+    assert_eq!(m.template.variables.missing_variables, ["a"]);
+
+    for key in [KeyCode::Left, KeyCode::Left, KeyCode::Char('z')] {
+        m = m.update(input(key)).0;
+    }
+    assert_eq!(m.template.variables.missing_variables, ["a", "zz"]);
+    m = m.update(input(KeyCode::Backspace)).0;
+    assert_eq!(m.template.variables.user_variables["z"], "Z");
+    assert_eq!(
+        m.template.get_organized_variables()[1].value.as_deref(),
+        Some("Z")
+    );
+}
+
+#[test]
 fn red_initials_select_the_labeled_view_and_leave_text_input_alone() {
     use code2prompt::model::{FileTreeInputMode, FocusMode, StatisticsView};
     let (_dir, mut m) = fixture(OutputFormat::Markdown);

@@ -1,4 +1,6 @@
-use code2prompt_core::template::{extract_undefined_variables, handlebars_setup, render_template};
+use code2prompt_core::template::{
+    extract_root_variables, extract_undefined_variables, handlebars_setup, render_template,
+};
 
 use serde_json::json;
 
@@ -42,6 +44,59 @@ mod handlebars {
             "{{#if git_diff}}{{ name }}{{else}}none{{/if}}{{#each files}}{{this}}{{/each}}";
         let variables = extract_undefined_variables(template_str);
         assert_eq!(variables, vec!["name"]);
+    }
+
+    #[test]
+    fn ignores_item_fields_inside_context_blocks() {
+        let template_str = "{{#each files}}{{path}} {{token_count}}\
+            {{#if code}}{{extension}} {{mod_time}}{{/if}}{{else}}{{empty_note}}{{/each}}\
+            {{#with metadata}}{{is_dir}}{{/with}}\
+            {{#if git_diff}}{{heading}}{{/if}}{{{footer}}}";
+        let variables = extract_undefined_variables(template_str);
+        assert_eq!(variables, vec!["empty_note", "heading", "footer"]);
+    }
+
+    #[test]
+    fn root_references_preserve_order_and_repetitions() {
+        let source = "{{z}}{{source_tree}}{{~ a ~}}{{no_codeblock}}{{z}}{{this}}";
+        assert_eq!(
+            extract_root_variables(source).unwrap(),
+            ["z", "source_tree", "a", "no_codeblock", "z"]
+        );
+        assert_eq!(extract_undefined_variables(source), ["z", "a", "z"]);
+    }
+
+    #[test]
+    fn conditionals_and_inverse_branches_keep_their_surrounding_context() {
+        let source = "{{#if files}}{{#unless git_diff}}{{title}}{{else}}{{diff_title}}{{/unless}}\
+            {{#with metadata}}{{#unless hidden}}{{field}}{{/unless}}\
+            {{else}}{{fallback}}{{/with}}{{/if}}\
+            {{#each files}}{{#with metadata}}{{field}}{{else}}{{item_note}}{{/with}}{{/each}}";
+        assert_eq!(
+            extract_undefined_variables(source),
+            ["title", "diff_title", "fallback"]
+        );
+    }
+
+    #[test]
+    fn ignores_escaped_and_commented_expressions() {
+        let source = r"\{{escaped}} {{! comment }} {{!-- {{hidden}} --}} {{visible}}";
+        assert_eq!(extract_undefined_variables(source), ["visible"]);
+    }
+
+    #[test]
+    fn invalid_templates_return_no_partial_prompts() {
+        let source = "{{name}}{{#if files}}";
+        assert!(extract_root_variables(source).is_err());
+        assert!(extract_undefined_variables(source).is_empty());
+    }
+
+    #[rstest::rstest]
+    #[case::markdown(include_str!("../src/default_template_md.hbs"))]
+    #[case::xml(include_str!("../src/default_template_xml.hbs"))]
+    fn default_templates_need_no_user_variables(#[case] template_str: &str) {
+        handlebars_setup(template_str, "default").unwrap();
+        assert!(extract_undefined_variables(template_str).is_empty());
     }
 }
 
