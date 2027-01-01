@@ -86,6 +86,15 @@ mod diff {
     }
 
     #[test]
+    fn bare_repository_without_commits() {
+        let temp_dir = TempDir::new().expect("Failed to create temp dir");
+        Repository::init_bare(temp_dir.path()).expect("Failed to initialize repository");
+
+        let diff = get_git_diff(temp_dir.path()).expect("Failed to get git diff");
+        assert_eq!(diff, "no diff between HEAD and index");
+    }
+
+    #[test]
     fn between_branches() {
         // Create a temporary directory
         let temp_dir = TempDir::new().expect("Failed to create temp dir");
@@ -564,6 +573,20 @@ mod subdirectory {
 
         let diff = get_git_diff(temp_dir.path()).unwrap();
         assert_eq!(changed_files(&diff).len(), FILES.len());
+    }
+
+    #[test]
+    fn empty_staged_diff_notes_unstaged_changes() {
+        let (temp_dir, _repo) = repo_with_feature_branch();
+        let diff = get_git_diff(temp_dir.path()).unwrap();
+        assert_eq!(diff, "no diff between HEAD and index");
+
+        fs::write(temp_dir.path().join("app/[id]/page.txt"), "unstaged").unwrap();
+        let diff = get_git_diff(temp_dir.path()).unwrap();
+        assert_eq!(
+            diff,
+            "no diff between HEAD and index\nNote: Some changes are not staged."
+        );
     }
 
     #[test]

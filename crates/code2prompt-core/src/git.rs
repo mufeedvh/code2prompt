@@ -74,7 +74,8 @@ fn diff_options(subpath: &Path) -> DiffOptions {
 ///
 /// # Returns
 ///
-/// * `Result<String>` - Git diff output or "no diff between HEAD and index" if no changes
+/// * `Result<String>` - Staged diff, or "no diff between HEAD and index" if nothing is staged,
+///   followed by a note if there are unstaged changes to tracked files
 ///
 /// # Errors  
 /// 
@@ -107,9 +108,16 @@ pub fn get_git_diff(repo_path: &Path) -> Result<String> {
 
     let staged_diff_output = String::from_utf8_lossy(&staged_diff_text).into_owned();
 
-    // If there is no staged diff, return a message indicating so.
-    if staged_diff_output.trim().is_empty() {
-        return Ok("no diff between HEAD and index".to_string());
+    let nothing_staged = staged_diff_output.trim().is_empty();
+    let mut output = if nothing_staged {
+        "no diff between HEAD and index".to_string()
+    } else {
+        staged_diff_output
+    };
+
+    // A bare repository has no working directory to compare with.
+    if nothing_staged && repo.is_bare() {
+        return Ok(output);
     }
 
     // Generate diff for unstaged changes (index vs. working directory)
@@ -127,7 +135,6 @@ pub fn get_git_diff(repo_path: &Path) -> Result<String> {
 
     let unstaged_diff_output = String::from_utf8_lossy(&unstaged_diff_text).into_owned();
 
-    let mut output = staged_diff_output;
     if !unstaged_diff_output.trim().is_empty() {
         output.push_str("\nNote: Some changes are not staged.");
     }
