@@ -7,36 +7,24 @@
 
 #![cfg(target_os = "linux")]
 
+use nix::pty::{Winsize, openpty};
+use nix::unistd::{SysconfVar, sysconf};
 use std::fs;
 use std::io::{Read, Write};
-use std::os::fd::{FromRawFd, OwnedFd};
+use std::os::fd::OwnedFd;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 /// Open a pseudo-TTY pair (master, slave) with a fixed window size.
 fn open_pty() -> (OwnedFd, OwnedFd) {
-    unsafe {
-        let mut master: libc::c_int = -1;
-        let mut slave: libc::c_int = -1;
-        assert_eq!(
-            libc::openpty(
-                &mut master,
-                &mut slave,
-                std::ptr::null_mut(),
-                std::ptr::null(),
-                std::ptr::null()
-            ),
-            0
-        );
-        let ws = libc::winsize {
-            ws_row: 40,
-            ws_col: 120,
-            ws_xpixel: 0,
-            ws_ypixel: 0,
-        };
-        assert_eq!(libc::ioctl(slave, libc::TIOCSWINSZ, &ws), 0);
-        (OwnedFd::from_raw_fd(master), OwnedFd::from_raw_fd(slave))
-    }
+    let size = Winsize {
+        ws_row: 40,
+        ws_col: 120,
+        ws_xpixel: 0,
+        ws_ypixel: 0,
+    };
+    let pty = openpty(&size, None).expect("open pseudo-terminal");
+    (pty.master, pty.slave)
 }
 
 /// utime + stime of the process, in clock ticks.
@@ -96,7 +84,9 @@ fn idle_tui_does_not_busy_loop_and_quits_on_esc() {
     let t0 = cpu_ticks(pid);
     std::thread::sleep(Duration::from_secs(2));
     let t1 = cpu_ticks(pid);
-    let hz = unsafe { libc::sysconf(libc::_SC_CLK_TCK) } as u64;
+    let hz = sysconf(SysconfVar::CLK_TCK)
+        .expect("read clock ticks per second")
+        .expect("clock tick rate is defined");
     let cpu_percent = (t1 - t0) as f64 * 100.0 / (hz * 2) as f64;
     assert!(
         cpu_percent < 25.0,

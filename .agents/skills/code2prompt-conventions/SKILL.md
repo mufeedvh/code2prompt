@@ -45,6 +45,16 @@ Let internal methods rely on established invariants. Avoid
 redundant defensive checks and silent fallbacks. Use `Result`
 for recoverable failures and preserve error context.
 
+The workspace forbids unsafe Rust, including in tests. Every new crate
+must inherit the workspace lints with `[lints]` and `workspace = true`.
+Prefer safe standard library APIs or maintained abstractions for system calls.
+
+If a requirement appears to need unsafe code, keep the lint in place.
+Before proposing a policy change, explain the concrete requirement,
+which safe alternatives failed and why, the smallest affected boundary,
+the safety invariants and how they would be verified. Changing the policy
+requires explicit maintainer approval.
+
 ### Dependencies
 
 Favor technical independence. Reuse existing workspace dependencies

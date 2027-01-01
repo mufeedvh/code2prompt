@@ -12,6 +12,9 @@ default-members = [
     "crates/code2prompt-mcp",
 ]
 
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
 [profile.release]
 lto = "thin"
 panic = 'abort'

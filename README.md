@@ -213,6 +213,8 @@ If you liked the project and found it useful, please give it a :star: !
 
 ## 👥 Contribution
 
+See the [contribution guide](CONTRIBUTING.md) for development and testing instructions.
+
 Ways to contribute:
 
 - Suggest a feature
