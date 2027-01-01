@@ -14,11 +14,7 @@ impl FileProcessor for TsvProcessor {
     fn process(&self, content: &[u8], path: &Path) -> Result<String> {
         let csv_processor = CsvProcessor;
         match csv_processor.process_with_delimiter(content, b'\t', path) {
-            Ok(mut result) => {
-                // Replace "CSV" with "TSV" in the output
-                result = result.replace("CSV Schema", "TSV Schema");
-                Ok(result)
-            }
+            Ok(result) => Ok(result),
             Err(e) => {
                 log::warn!(
                     "TSV parsing failed for {:?}: {}. Using raw text fallback.",

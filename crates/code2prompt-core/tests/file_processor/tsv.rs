@@ -39,3 +39,29 @@ fn empty() {
     assert!(result.contains("Headers: name, age"));
     assert!(result.contains("(No data rows found)"));
 }
+
+#[test]
+fn preserves_schema_words_in_headers_and_values() {
+    let content =
+        b"\"CSV Schema\"\tcategory\nCSV Schema detector\tCSV Schema CSV Schema\nomitted\trow\n";
+    let result = TsvProcessor
+        .process(content, &PathBuf::from("test.tsv"))
+        .unwrap();
+
+    assert_eq!(
+        result,
+        "TSV Schema (1 sample row):\nHeaders: CSV Schema, category\nSample: \"CSV Schema detector\", \"CSV Schema CSV Schema\"\n... [1 more rows omitted]\n"
+    );
+}
+
+#[test]
+fn preserves_schema_words_in_header_only_file() {
+    let result = TsvProcessor
+        .process(b"CSV Schema\n", &PathBuf::from("test.tsv"))
+        .unwrap();
+
+    assert_eq!(
+        result,
+        "TSV Schema (1 sample row):\nHeaders: CSV Schema\n(No data rows found)\n"
+    );
+}
