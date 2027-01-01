@@ -91,43 +91,25 @@ fn gather_session_data(session: &mut Code2PromptSession, quiet: bool) -> Result<
         e
     };
 
-    session
-        .load_codebase()
+    session.load_codebase()
         .map_err(fail_spinner)
         .context("Failed to build directory tree")?;
 
-    if let Some(s) = spinner.as_ref() {
-        s.set_message("Proceeding…")
-    }
+    if let Some(s) = spinner.as_ref() { s.set_message("Proceeding…") }
 
     if session.config.diff_enabled {
-        if let Some(s) = spinner.as_ref() {
-            s.set_message("Generating git diff...")
-        }
-        session
-            .load_git_diff()
-            .map_err(fail_spinner)
-            .context("Failed to generate git diff")?;
+        if let Some(s) = spinner.as_ref() { s.set_message("Generating git diff...") }
+        session.load_git_diff().map_err(fail_spinner).context("Failed to generate git diff")?;
     }
 
     if session.config.diff_branches.is_some() {
-        if let Some(s) = spinner.as_ref() {
-            s.set_message("Generating git branch diff...")
-        }
-        session
-            .load_git_diff_between_branches()
-            .map_err(fail_spinner)
-            .context("Failed to generate git branch diff")?;
+        if let Some(s) = spinner.as_ref() { s.set_message("Generating git branch diff...") }
+        session.load_git_diff_between_branches().map_err(fail_spinner).context("Failed to generate git branch diff")?;
     }
 
     if session.config.log_branches.is_some() {
-        if let Some(s) = spinner.as_ref() {
-            s.set_message("Generating git branch log...")
-        }
-        session
-            .load_git_log_between_branches()
-            .map_err(fail_spinner)
-            .context("Failed to generate git branch log")?;
+        if let Some(s) = spinner.as_ref() { s.set_message("Generating git branch log...") }
+        session.load_git_log_between_branches().map_err(fail_spinner).context("Failed to generate git branch log")?;
     }
 
     if let Some(s) = spinner {
@@ -183,7 +165,7 @@ fn emit_cli_results(
 ) -> Result<()> {
     let quiet_mode = args.quiet;
 
-    // ~~~ Token Count & Map Display ~~~
+    // ~~~ Token Count & Map Display ~~~ 
     let token_count = rendered.token_count;
     let formatted_token_count = format_number(token_count, &session.config.token_format);
     let model_info = rendered.model_info;
@@ -237,28 +219,21 @@ fn emit_cli_results(
     }
 
     // ~~~ Stdout Output ~~~
-    let to_stdout = is_stdout_explicit
-        || (!args.clipboard
-            && !has_file_target
-            && matches!(default_output, OutputDestination::Stdout));
+    let to_stdout = is_stdout_explicit || (!args.clipboard && !has_file_target && matches!(default_output, OutputDestination::Stdout));
     if to_stdout {
         let mut stdout = std::io::stdout().lock();
         match stdout
             .write_all(rendered.prompt.as_bytes())
             .and_then(|()| stdout.flush())
         {
-            // The reader closed the pipe (e.g. `code2prompt . -O - | head`): stop quietly
-            // instead of panicking on the failed write.
+            // Ignore an early pipe closure and continue processing other output destinations.
             Err(error) if error.kind() == std::io::ErrorKind::BrokenPipe => {}
             result => result.context("Failed to write to stdout")?,
         }
     }
 
     // ~~~ Clipboard Output ~~~
-    let to_clipboard = args.clipboard
-        || (!has_file_target
-            && !is_stdout_explicit
-            && matches!(default_output, OutputDestination::Clipboard));
+    let to_clipboard = args.clipboard || (!has_file_target && !is_stdout_explicit && matches!(default_output, OutputDestination::Clipboard));
     if to_clipboard {
         use crate::clipboard::copy_to_clipboard;
         match copy_to_clipboard(&rendered.prompt) {
