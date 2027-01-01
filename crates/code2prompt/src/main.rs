@@ -221,10 +221,16 @@ fn emit_cli_results(
     // ~~~ Stdout Output ~~~
     let to_stdout = is_stdout_explicit || (!args.clipboard && !has_file_target && matches!(default_output, OutputDestination::Stdout));
     if to_stdout {
-        print!("{}", rendered.prompt);
-        std::io::stdout()
-            .flush()
-            .context("Failed to flush stdout")?;
+        let mut stdout = std::io::stdout().lock();
+        match stdout
+            .write_all(rendered.prompt.as_bytes())
+            .and_then(|()| stdout.flush())
+        {
+            // The reader closed the pipe (e.g. `code2prompt . -O - | head`): stop quietly
+            // instead of panicking on the failed write.
+            Err(error) if error.kind() == std::io::ErrorKind::BrokenPipe => return Ok(()),
+            result => result.context("Failed to write to stdout")?,
+        }
     }
 
     // ~~~ Clipboard Output ~~~

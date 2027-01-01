@@ -342,3 +342,42 @@ fn config_controls_token_map(stdout_test_env: StdoutTestEnv, #[case] enabled: bo
         enabled
     );
 }
+
+/// ~~~ Broken Pipe ~~~
+#[rstest]
+fn test_stdout_closed_by_reader_exits_without_a_panic(stdout_test_env: StdoutTestEnv) {
+    use std::io::Read;
+    use std::process::{Command, Stdio};
+
+    // Larger than a pipe buffer, so the write keeps going after the reader goes away.
+    std::fs::write(
+        std::path::Path::new(stdout_test_env.path()).join("big.txt"),
+        "A".repeat(1 << 20),
+    )
+    .unwrap();
+
+    let mut child = Command::new(env!("CARGO_BIN_EXE_code2prompt"))
+        .arg(stdout_test_env.path())
+        .args(["-O", "-", "--no-clipboard"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn code2prompt");
+
+    {
+        let mut stdout = child.stdout.take().unwrap();
+        let mut buf = [0u8; 256];
+        let _ = stdout.read(&mut buf);
+        // Dropping stdout closes the read end, like `head` exiting.
+    }
+
+    let output = child.wait_with_output().expect("wait for code2prompt");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        output.status.success(),
+        "exit status {:?}, stderr: {stderr}",
+        output.status
+    );
+    assert!(!stderr.contains("panicked"), "stderr: {stderr}");
+    assert!(!stderr.contains("Broken pipe"), "stderr: {stderr}");
+}
