@@ -13,6 +13,9 @@ license = "MIT"
 edition = "2024"
 readme = "README.md"
 
+[lints]
+workspace = true
+
 [lib]
 name = "code2prompt_rs"
 crate-type = ["cdylib"]

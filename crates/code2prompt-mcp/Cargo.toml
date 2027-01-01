@@ -15,6 +15,9 @@ authors = [
 keywords = ["mcp", "llm", "prompt", "code", "agent"]
 categories = ["command-line-utilities", "development-tools"]
 
+[lints]
+workspace = true
+
 [dependencies]
 code2prompt_core = { path = "../code2prompt-core", version = "5.0.0" }
 rmcp = { workspace = true }

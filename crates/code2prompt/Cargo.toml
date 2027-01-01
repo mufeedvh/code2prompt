@@ -11,6 +11,9 @@ authors = [
     "Mufeed VH <mufeed@lyminal.space>",
 ]
 
+[lints]
+workspace = true
+
 [features]
 default = ["wayland"]
 wayland = ["arboard/wayland-data-control"]
@@ -57,4 +60,6 @@ assert_cmd = "2.2.2"
 predicates = "3.1"
 env_logger = "0.11.13"
 rstest = "0.29"
-libc = "0.2"
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+nix = { version = "0.32", features = ["term", "feature"] }
