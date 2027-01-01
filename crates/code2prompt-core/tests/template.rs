@@ -43,6 +43,23 @@ mod handlebars {
         let variables = extract_undefined_variables(template_str);
         assert_eq!(variables, vec!["name"]);
     }
+
+    #[test]
+    fn ignores_item_fields_inside_context_blocks() {
+        let template_str = "{{#each files}}{{path}} {{token_count}}\
+            {{#if code}}{{extension}} {{mod_time}}{{/if}}{{else}}{{empty_note}}{{/each}}\
+            {{#with metadata}}{{is_dir}}{{/with}}\
+            {{#if git_diff}}{{heading}}{{/if}}{{{footer}}}";
+        let variables = extract_undefined_variables(template_str);
+        assert_eq!(variables, vec!["empty_note", "heading", "footer"]);
+    }
+
+    #[rstest::rstest]
+    #[case::markdown(include_str!("../src/default_template_md.hbs"))]
+    #[case::xml(include_str!("../src/default_template_xml.hbs"))]
+    fn default_templates_need_no_user_variables(#[case] template_str: &str) {
+        assert!(extract_undefined_variables(template_str).is_empty());
+    }
 }
 
 mod rendering {

@@ -33,8 +33,7 @@
 //! # Ok::<(), anyhow::Error>(())
 //! ```
 use anyhow::{Result, anyhow};
-use handlebars::{Handlebars, handlebars_helper, no_escape};
-use regex::Regex;
+use handlebars::{Handlebars, Template, handlebars_helper, no_escape, template::TemplateElement};
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use std::io::Write;
@@ -108,7 +107,11 @@ pub fn handlebars_setup(template_str: &str, template_name: &str) -> Result<Handl
 /// - `absolute_code_path`, `source_tree`, `files`, `path`, `code`, `extension`
 /// - `no_codeblock`, `git_diff`, `git_diff_branch`, `git_log_branch`
 ///
-/// The Handlebars keywords `else` and `this` are skipped as well.
+/// The Handlebars keyword `this` is skipped as well.
+///
+/// Names inside `{{#each}}` and `{{#with}}` blocks are fields of the current item,
+/// such as `token_count` inside `{{#each files}}`, so they are not reported. A
+/// template that does not parse yields no variables.
 ///
 /// # Arguments
 ///
@@ -140,14 +143,48 @@ pub fn extract_undefined_variables(template: &str) -> Vec<String> {
         "git_diff_branch",
         "git_log_branch",
         // Handlebars syntax that looks like a variable
-        "else",
         "this",
     ];
-    let re = Regex::new(r"\{\{\s*(?P<var>[a-zA-Z_][a-zA-Z_0-9]*)\s*\}\}").unwrap();
-    re.captures_iter(template)
-        .map(|cap| cap["var"].to_string())
-        .filter(|var| !registered_identifiers.contains(&var.as_str()))
-        .collect()
+    let mut variables = Vec::new();
+    if let Ok(template) = Template::compile(template) {
+        collect_root_variables(&template, &mut variables);
+    }
+    variables.retain(|var| !registered_identifiers.contains(&var.as_str()));
+    variables
+}
+
+/// Collects the plain identifiers that are looked up in the root context.
+fn collect_root_variables(template: &Template, variables: &mut Vec<String>) {
+    for element in &template.elements {
+        match element {
+            TemplateElement::Expression(tag) | TemplateElement::HtmlExpression(tag)
+                if tag.params.is_empty() && tag.hash.is_empty() =>
+            {
+                if let Some(name) = tag.name.as_name()
+                    && name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+                    && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                {
+                    variables.push(name.to_string());
+                }
+            }
+            TemplateElement::HelperBlock(block) => {
+                let changes_context = matches!(block.name.as_name(), Some("each" | "with"));
+                if !changes_context && let Some(body) = &block.template {
+                    collect_root_variables(body, variables);
+                }
+                // `{{else}}` renders in the surrounding context.
+                if let Some(inverse) = &block.inverse {
+                    collect_root_variables(inverse, variables);
+                }
+            }
+            TemplateElement::DecoratorBlock(block) | TemplateElement::PartialBlock(block) => {
+                if let Some(body) = &block.template {
+                    collect_root_variables(body, variables);
+                }
+            }
+            _ => {}
+        }
+    }
 }
 
 /// Renders a registered template with the provided context data.

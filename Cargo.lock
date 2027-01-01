@@ -476,7 +476,6 @@ dependencies = [
  "log",
  "predicates",
  "rayon",
- "regex",
  "rstest",
  "sem-core",
  "serde",

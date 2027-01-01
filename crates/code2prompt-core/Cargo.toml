@@ -42,7 +42,6 @@ git2 = { workspace = true }
 globset = { workspace = true }
 handlebars = { workspace = true }
 log = { workspace = true }
-regex = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 termtree = { workspace = true }
