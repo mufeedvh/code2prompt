@@ -14,7 +14,7 @@ use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::Read;
-use std::path::{Path, PathBuf};
+use std::path::{MAIN_SEPARATOR, Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use termtree::Tree;
 
@@ -372,7 +372,8 @@ fn process_single_file(
     let file_path = if config.absolute_path {
         path.to_string_lossy().to_string()
     } else {
-        relative_path.to_string_lossy().to_string()
+        // `/` on every platform, like in git diffs, file graphs and filter patterns
+        relative_path.to_string_lossy().replace(MAIN_SEPARATOR, "/")
     };
 
     let (compressed, entities) = prepare_source(&file_path, &code, config);

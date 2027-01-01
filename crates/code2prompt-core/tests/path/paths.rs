@@ -9,8 +9,13 @@ fn relative_by_default(simple_dir_structure: TempDir) {
     let config = base_config(simple_dir_structure.path());
     let (_, files) = traverse_directory(&config, None).unwrap();
 
-    // Paths should be relative by default
-    assert!(files.iter().all(|file| !file.path.starts_with('/')));
+    // Paths should be relative by default, with `/` on every platform
+    let mut paths: Vec<_> = files.iter().map(|file| file.path.as_str()).collect();
+    paths.sort_unstable();
+    assert_eq!(
+        paths,
+        ["file1.txt", "subdir/file2.txt", "subdir/nested/file3.txt"]
+    );
 }
 
 #[rstest]
