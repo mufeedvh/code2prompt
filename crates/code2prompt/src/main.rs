@@ -68,6 +68,15 @@ fn run_cli(args: Cli) -> Result<()> {
     let mut session = config::build_session(Some(&config_source), &args, false)?;
     let default_output = get_default_output_destination(&config_source);
 
+    if matches!(default_output, OutputDestination::File)
+        && args.output_file.is_none()
+        && !args.clipboard
+    {
+        anyhow::bail!(
+            "default_output = \"file\" requires an output path. Use -O FILE, -O - for stdout, or -c for the clipboard."
+        );
+    }
+
     // ~~~ Gather Repository Data ~~~
     gather_session_data(&mut session, quiet_mode)?;
 
