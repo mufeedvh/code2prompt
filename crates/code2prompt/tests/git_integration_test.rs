@@ -212,3 +212,93 @@ mod branch_comparison {
             )));
     }
 }
+
+mod hidden_git {
+    use super::*;
+
+    #[rstest]
+    fn hidden_excludes_git_dir_and_keeps_other_hidden_files(git_test_env: GitTestEnv) {
+        let root = git_test_env.dir.path();
+        create_temp_file(root, ".github/workflows/ci.yml", "name: CI");
+        create_temp_file(root, ".gitattributes", "* text=auto");
+
+        let prompt = git_test_env.prompt(&["--hidden"]);
+
+        assert!(!prompt.contains(".git/HEAD"), "{prompt}");
+        assert!(!prompt.contains(".git/config"), "{prompt}");
+        assert!(
+            !prompt.lines().any(|line| line.ends_with("── .git")),
+            "{prompt}"
+        );
+        assert!(prompt.contains(".gitignore"), "{prompt}");
+        assert!(prompt.contains(".gitattributes"), "{prompt}");
+        assert!(prompt.contains(".github/workflows/ci.yml"), "{prompt}");
+        assert!(prompt.contains("Included file"), "{prompt}");
+    }
+
+    #[rstest]
+    fn explicit_include_pattern_selects_git_files(git_test_env: GitTestEnv) {
+        let prompt = git_test_env.prompt(&["--hidden", "-i", ".git/**"]);
+
+        assert!(prompt.contains(".git/HEAD"), "{prompt}");
+        assert!(prompt.contains(".git/config"), "{prompt}");
+        assert!(!prompt.contains("Included file"), "{prompt}");
+    }
+
+    #[rstest]
+    fn git_dir_as_path_argument_selects_git_files(git_test_env: GitTestEnv) {
+        let home = git_test_env.home.path();
+        let output = home.join("git-output.txt");
+        assert_cmd::cargo::cargo_bin_cmd!("code2prompt")
+            .current_dir(git_test_env.dir.path())
+            .env("HOME", home)
+            .env("USERPROFILE", home)
+            .env("XDG_CONFIG_HOME", home.join(".config"))
+            .env_remove("GIT_CONFIG_GLOBAL")
+            .env("GIT_CONFIG_SYSTEM", home.join("system.gitconfig"))
+            .arg(git_test_env.dir.path().join(".git"))
+            .arg("--output-file")
+            .arg(&output)
+            .arg("--no-clipboard")
+            .assert()
+            .success();
+
+        let prompt = std::fs::read_to_string(output).unwrap();
+        assert!(prompt.contains("HEAD"), "{prompt}");
+        assert!(prompt.contains("config"), "{prompt}");
+    }
+
+    #[rstest]
+    fn hidden_excludes_git_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = tempfile::tempdir().unwrap();
+        let output = home.path().join("output.txt");
+        create_temp_file(dir.path(), ".git", "gitdir: ../.git/worktrees/wt");
+        create_temp_file(dir.path(), ".gitignore", "target/");
+        create_temp_file(dir.path(), "app.py", "x = 1");
+
+        assert_cmd::cargo::cargo_bin_cmd!("code2prompt")
+            .current_dir(dir.path())
+            .env("HOME", home.path())
+            .env("USERPROFILE", home.path())
+            .env("XDG_CONFIG_HOME", home.path().join(".config"))
+            .env_remove("GIT_CONFIG_GLOBAL")
+            .env("GIT_CONFIG_SYSTEM", home.path().join("system.gitconfig"))
+            .arg(dir.path())
+            .arg("--hidden")
+            .arg("--output-file")
+            .arg(&output)
+            .arg("--no-clipboard")
+            .assert()
+            .success();
+
+        let prompt = std::fs::read_to_string(output).unwrap();
+        assert!(!prompt.contains("gitdir:"), "{prompt}");
+        assert!(
+            !prompt.lines().any(|line| line.ends_with("── .git")),
+            "{prompt}"
+        );
+        assert!(prompt.contains(".gitignore"), "{prompt}");
+        assert!(prompt.contains("x = 1"), "{prompt}");
+    }
+}

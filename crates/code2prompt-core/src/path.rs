@@ -2,7 +2,7 @@
 use crate::configuration::{Code2PromptConfig, DEFAULT_MAX_FILE_SIZE};
 use crate::entity_map::{EntitySummary, extract_entities};
 use crate::file_processor;
-use crate::filter::{build_globset, should_include_file};
+use crate::filter::{build_globset, patterns_target_git, should_include_file};
 use crate::sort::{FileSortMethod, sort_files, sort_tree};
 use crate::tokenizer::count_tokens;
 use crate::util::strip_utf8_bom;
@@ -12,6 +12,7 @@ use ignore::WalkBuilder;
 use log::debug;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
+use std::ffi::OsStr;
 use std::fs;
 use std::io::Read;
 use std::path::{MAIN_SEPARATOR, Path, PathBuf};
@@ -134,16 +135,22 @@ fn discover_files(
 
     let include_globset = build_globset(&config.include_patterns);
     let exclude_globset = build_globset(&config.exclude_patterns);
+    let allow_git =
+        has_git_component(&canonical_root_path) || patterns_target_git(&config.include_patterns);
 
     // Build the Walker
-    let walker = WalkBuilder::new(&canonical_root_path)
+    let mut walker_builder = WalkBuilder::new(&canonical_root_path);
+    walker_builder
         .hidden(!config.hidden)
         .git_ignore(!config.no_ignore)
         .git_global(!config.no_ignore)
         .git_exclude(!config.no_ignore)
-        .follow_links(config.follow_symlinks)
-        .build()
-        .filter_map(|entry| entry.ok());
+        .follow_links(config.follow_symlinks);
+    if !allow_git {
+        walker_builder
+            .filter_entry(|entry| entry.depth() == 0 || entry.file_name() != OsStr::new(".git"));
+    }
+    let walker = walker_builder.build().filter_map(|entry| entry.ok());
 
     // Build the Tree
     let mut tree = Tree::new(parent_directory.to_owned());
@@ -447,6 +454,20 @@ fn assemble_results(
     sort_files(files, config.sort_method);
 
     Ok((tree.to_string(), files.to_owned()))
+}
+
+fn has_git_component(path: &Path) -> bool {
+    path.components()
+        .any(|component| component.as_os_str() == ".git")
+}
+
+/// Returns whether directory traversal should visit `.git` entries.
+pub fn allows_git_dir(root_path: &Path, include_patterns: &[String]) -> bool {
+    has_git_component(root_path)
+        || root_path
+            .canonicalize()
+            .is_ok_and(|canonical| has_git_component(&canonical))
+        || patterns_target_git(include_patterns)
 }
 
 /// Returns the file name or the string representation of the path.

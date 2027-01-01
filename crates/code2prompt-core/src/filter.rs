@@ -24,6 +24,21 @@ fn normalize_pattern_separators(pattern: &str) -> Cow<'_, str> {
     Cow::Borrowed(pattern)
 }
 
+pub(crate) fn patterns_target_git(patterns: &[String]) -> bool {
+    patterns.iter().any(|pattern| {
+        let normalized = normalize_pattern_separators(pattern);
+        let pattern = normalized.as_ref();
+        let has_git_segment = |p: &str| p.split('/').any(|segment| segment == ".git");
+        if pattern.contains('{') {
+            explode(pattern)
+                .map(|expanded| expanded.iter().any(|p| has_git_segment(p)))
+                .unwrap_or(false)
+        } else {
+            has_git_segment(pattern)
+        }
+    })
+}
+
 /// FilterEngine encapsulates pattern-based file filtering logic.
 /// This handles the base patterns (A, B in the A,A',B,B' system).
 #[derive(Debug, Clone)]

@@ -17,7 +17,7 @@ pub use settings::*;
 pub use statistics::*;
 pub use template::*;
 
-use crate::utils::directory_contains_selected_files;
+use crate::utils::{directory_contains_selected_files, directory_walker};
 use code2prompt_core::session::Code2PromptSession;
 
 mod composition;
@@ -94,13 +94,7 @@ impl DisplayFileNode {
 
         self.children.clear();
 
-        // Use ignore crate to respect gitignore
-        use ignore::WalkBuilder;
-        let walker = WalkBuilder::new(&self.path)
-            .max_depth(Some(1))
-            .hidden(!session.config.hidden)
-            .git_ignore(!session.config.no_ignore)
-            .build();
+        let walker = directory_walker(&self.path, &session.config);
 
         for entry in walker {
             let entry = entry?;

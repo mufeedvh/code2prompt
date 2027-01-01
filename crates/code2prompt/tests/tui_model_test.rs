@@ -67,3 +67,70 @@ fn tui_preserves_an_explicit_template_from_the_session() {
         other => panic!("expected analysis command, got {other:?}"),
     }
 }
+
+#[test]
+fn tui_file_tree_skips_git_unless_explicitly_targeted() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    git2::Repository::init(root).unwrap();
+    std::fs::create_dir_all(root.join(".github")).unwrap();
+    std::fs::write(root.join(".github/ci.yml"), "name: CI\n").unwrap();
+    std::fs::write(root.join(".gitignore"), "target/\n").unwrap();
+    std::fs::create_dir_all(root.join("subrepo")).unwrap();
+    git2::Repository::init(root.join("subrepo")).unwrap();
+    std::fs::write(root.join("subrepo/lib.rs"), "pub fn sub() {}\n").unwrap();
+
+    let config = Code2PromptConfig::builder()
+        .path(root.to_path_buf())
+        .hidden(true)
+        .build()
+        .unwrap();
+    let mut session = Code2PromptSession::new(config);
+    let mut nodes = code2prompt::utils::build_file_tree_from_session(&mut session).unwrap();
+
+    let names: Vec<&str> = nodes.iter().map(|n| n.name.as_str()).collect();
+    assert!(!names.contains(&".git"), "root nodes: {names:?}");
+    assert!(names.contains(&".github"), "root nodes: {names:?}");
+    assert!(names.contains(&".gitignore"), "root nodes: {names:?}");
+
+    let subrepo = nodes.iter_mut().find(|n| n.name == "subrepo").unwrap();
+    subrepo.load_children(&mut session).unwrap();
+    let sub_names: Vec<&str> = subrepo.children.iter().map(|n| n.name.as_str()).collect();
+    assert!(!sub_names.contains(&".git"), "subrepo nodes: {sub_names:?}");
+    assert!(
+        sub_names.contains(&"lib.rs"),
+        "subrepo nodes: {sub_names:?}"
+    );
+
+    let search_hits = code2prompt::utils::get_visible_nodes(&nodes, "HEAD", &mut session);
+    assert!(
+        search_hits.is_empty(),
+        "unexpected search hits: {search_hits:?}"
+    );
+
+    let explicit_config = Code2PromptConfig::builder()
+        .path(root.to_path_buf())
+        .hidden(true)
+        .include_patterns(vec![".git/**".to_string()])
+        .build()
+        .unwrap();
+    let mut explicit_session = Code2PromptSession::new(explicit_config);
+    let explicit_nodes =
+        code2prompt::utils::build_file_tree_from_session(&mut explicit_session).unwrap();
+    assert!(
+        explicit_nodes.iter().any(|n| n.name == ".git"),
+        "expected .git when explicitly included"
+    );
+
+    let git_root_config = Code2PromptConfig::builder()
+        .path(root.join(".git"))
+        .build()
+        .unwrap();
+    let mut git_root_session = Code2PromptSession::new(git_root_config);
+    let git_root_nodes =
+        code2prompt::utils::build_file_tree_from_session(&mut git_root_session).unwrap();
+    assert!(
+        git_root_nodes.iter().any(|n| n.name == "HEAD"),
+        "expected HEAD when .git is the root path"
+    );
+}
