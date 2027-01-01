@@ -17,14 +17,14 @@ use log::error;
 use std::path::PathBuf;
 
 use crate::{
-    args::{Cli, SelectionArgs},
+    args::{Cli, SelectionArgs, parse_branches},
     config_loader::ConfigSource,
 };
 
 pub fn selection_config(
     base: Option<&ConfigSource>,
     args: &SelectionArgs,
-) -> Code2PromptConfigBuilder {
+) -> Result<Code2PromptConfigBuilder> {
     let mut configuration = Code2PromptConfig::builder();
 
     let cfg = base.map(|b| &b.config);
@@ -47,7 +47,7 @@ pub fn selection_config(
         ),
     };
 
-    let diff_branches = parse_branch_argument(&args.git_diff_branch)
+    let diff_branches = parse_branches("--git-diff-branch", &args.git_diff_branch)?
         .or_else(|| cfg.and_then(|c| parse_branch_argument(&c.diff_branches)));
 
     configuration
@@ -58,7 +58,7 @@ pub fn selection_config(
         .hidden(args.hidden)
         .follow_symlinks(args.follow_symlinks)
         .deselected(args.deselected || cfg.is_some_and(|c| c.deselected));
-    configuration
+    Ok(configuration)
 }
 
 /// Unified session builder that merges configuration layering in one place
@@ -70,7 +70,7 @@ pub fn build_session(
     args: &Cli,
     tui_mode: bool,
 ) -> Result<Code2PromptSession> {
-    let mut configuration = selection_config(base, &args.selection);
+    let mut configuration = selection_config(base, &args.selection)?;
     let cfg = base.map(|b| &b.config);
 
     // Display options: CLI overrides config (logical-or semantics for booleans)
@@ -147,7 +147,7 @@ pub fn build_session(
         .template_name(template_name);
 
     // Git options: CLI overrides config
-    let log_branches = parse_branch_argument(&args.git_log_branch)
+    let log_branches = parse_branches("--git-log-branch", &args.git_log_branch)?
         .or_else(|| cfg.and_then(|c| parse_branch_argument(&c.log_branches)));
 
     let cfg_diff_enabled = cfg.map(|c| c.diff_enabled).unwrap_or(false);

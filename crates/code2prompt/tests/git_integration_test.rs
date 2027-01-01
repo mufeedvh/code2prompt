@@ -170,4 +170,45 @@ mod branch_comparison {
         assert!(!prompt.contains("-VALUE = 1"), "{prompt}");
         assert!(prompt.contains(" - Raise the value"), "{prompt}");
     }
+
+    #[rstest]
+    fn a_range_means_the_same_as_two_names(git_test_env: GitTestEnv) {
+        let root = git_test_env.dir.path();
+        let repo = Repository::open(root).unwrap();
+        create_temp_file(root, "app.py", "VALUE = 1");
+        commit(&repo, "main", "app.py", "Add the value");
+        create_temp_file(root, "app.py", "VALUE = 2");
+        commit(&repo, "feature", "app.py", "Raise the value");
+
+        for (flag, expected) in [
+            ("--git-diff-branch", "-VALUE = 1\n+VALUE = 2"),
+            ("--git-log-branch", " - Raise the value"),
+        ] {
+            let prompt = git_test_env.prompt(&[flag, "main..feature"]);
+            assert!(prompt.contains(expected), "{prompt}");
+            assert_eq!(prompt, git_test_env.prompt(&[flag, "main", "feature"]));
+        }
+    }
+
+    #[rstest]
+    #[case::comma(&["main,feature"])]
+    #[case::one_name(&["main"])]
+    #[case::open_range(&["main.."])]
+    #[case::three_dots(&["main...feature"])]
+    #[case::path_after_the_range(&["main..feature", "."])]
+    fn other_forms_explain_what_is_expected(
+        git_test_env: GitTestEnv,
+        #[values("--git-diff-branch", "--git-log-branch")] flag: &str,
+        #[case] branches: &[&str],
+    ) {
+        assert_cmd::cargo::cargo_bin_cmd!("code2prompt")
+            .current_dir(git_test_env.dir.path())
+            .arg(flag)
+            .args(branches)
+            .assert()
+            .failure()
+            .stderr(predicates::str::contains(format!(
+                "expected two branch names, e.g. `{flag} main feature` or `{flag} main..feature`"
+            )));
+    }
 }
