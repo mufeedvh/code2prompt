@@ -228,10 +228,15 @@ fn emit_cli_results(
     // ~~~ Stdout Output ~~~
     let to_stdout = is_stdout_explicit || (!args.clipboard && !has_file_target && matches!(default_output, OutputDestination::Stdout));
     if to_stdout {
-        print!("{}", rendered.prompt);
-        std::io::stdout()
-            .flush()
-            .context("Failed to flush stdout")?;
+        let mut stdout = std::io::stdout().lock();
+        match stdout
+            .write_all(rendered.prompt.as_bytes())
+            .and_then(|()| stdout.flush())
+        {
+            // Ignore an early pipe closure and continue processing other output destinations.
+            Err(error) if error.kind() == std::io::ErrorKind::BrokenPipe => {}
+            result => result.context("Failed to write to stdout")?,
+        }
     }
 
     // ~~~ Clipboard Output ~~~
