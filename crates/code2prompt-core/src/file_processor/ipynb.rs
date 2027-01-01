@@ -172,12 +172,14 @@ impl FileProcessor for JupyterNotebookProcessor {
             if let Some(source) = cell.get("source") {
                 let code = Self::extract_source(source);
 
-                output.push_str(&format!("```{}\n", language));
+                let longest = code.split(|c| c != '`').map(str::len).max().unwrap_or(0);
+                let fence = "`".repeat(3.max(longest + 1));
+                output.push_str(&format!("{fence}{language}\n"));
                 output.push_str(&code);
                 if !code.ends_with('\n') {
                     output.push('\n');
                 }
-                output.push_str("```\n\n");
+                output.push_str(&format!("{fence}\n\n"));
             }
 
             if self.config.include_outputs {

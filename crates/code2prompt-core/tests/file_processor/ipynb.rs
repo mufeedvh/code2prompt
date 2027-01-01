@@ -196,3 +196,23 @@ fn code_fence_uses_notebook_language(#[case] metadata: &str, #[case] language: &
         "{result}"
     );
 }
+
+#[rstest]
+#[case("print('hello')", "```")]
+#[case("text = '''\n```\nexample\n```\n'''", "````")]
+#[case("text = '''\n````\nexample\n````\n'''", "`````")]
+fn code_fences_enclose_backticks(#[case] source: &str, #[case] fence: &str) {
+    let notebook = serde_json::json!({
+        "cells": [{"cell_type": "code", "source": source}]
+    });
+    let result = JupyterNotebookProcessor::default()
+        .process(
+            notebook.to_string().as_bytes(),
+            &PathBuf::from("example.ipynb"),
+        )
+        .unwrap();
+    assert!(
+        result.contains(&format!("{fence}python\n{source}\n{fence}\n")),
+        "{result}"
+    );
+}
