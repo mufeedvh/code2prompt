@@ -39,3 +39,15 @@ fn empty() {
     assert!(result.contains("Headers: name, age"));
     assert!(result.contains("(No data rows found)"));
 }
+
+#[test]
+fn non_utf8_content() {
+    let content = b"name\tcity\nAlice\tZ\xFCrich\nBob\tK\xF6ln\nCarol\tParis\n";
+    let result = TsvProcessor
+        .process(content, &PathBuf::from("test.tsv"))
+        .unwrap();
+
+    assert!(result.contains("TSV Schema"), "got: {result}");
+    assert!(result.contains("Sample: \"Alice\", \"Zürich\""));
+    assert!(result.contains("[2 more rows omitted]"));
+}

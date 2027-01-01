@@ -7,7 +7,7 @@
 //! This provides sufficient context for LLMs to understand the data structure
 //! without wasting tokens on thousands of rows.
 
-use super::{DefaultTextProcessor, FileProcessor};
+use super::{DefaultTextProcessor, FileProcessor, default::decode_text};
 use anyhow::{Context, Result};
 use std::path::Path;
 
@@ -24,17 +24,18 @@ impl CsvProcessor {
     ///
     /// * `content` - Raw CSV bytes
     /// * `delimiter` - Field delimiter (b',' for CSV, b'\t' for TSV)
-    /// * `path` - File path for error messages
+    /// * `path` - File path for context and error messages
     pub(crate) fn process_with_delimiter(
         &self,
         content: &[u8],
         delimiter: u8,
-        _path: &Path,
+        path: &Path,
     ) -> Result<String> {
+        let text = decode_text(content, path)?;
         let mut reader = csv::ReaderBuilder::new()
             .delimiter(delimiter)
             .flexible(true) // Allow variable number of fields
-            .from_reader(content);
+            .from_reader(text.as_bytes());
 
         // Extract headers
         let headers = reader
