@@ -97,6 +97,26 @@ pub fn handlebars_setup(template_str: &str, template_name: &str) -> Result<Handl
     Ok(handlebars)
 }
 
+/// Built-in template names and their descriptions.
+pub const BUILTIN_VARIABLES: &[(&str, &str)] = &[
+    ("absolute_code_path", "Path to the codebase directory"),
+    ("source_tree", "Directory tree structure"),
+    ("files", "Array of file objects with content"),
+    ("git_diff", "Git diff output (if enabled)"),
+    ("git_diff_branch", "Git diff between branches"),
+    ("git_log_branch", "Git log between branches"),
+    ("no_codeblock", "Disable Markdown code fences"),
+    ("path", "File path (available in {{#each files}} context)"),
+    (
+        "code",
+        "File content (available in {{#each files}} context)",
+    ),
+    (
+        "extension",
+        "File extension (available in {{#each files}} context)",
+    ),
+];
+
 /// Identifies unrecognized template variables that may require user definition.
 ///
 /// Scans a Handlebars template string and extracts variable names that are not part
@@ -131,26 +151,21 @@ pub fn handlebars_setup(template_str: &str, template_name: &str) -> Result<Handl
 /// assert_eq!(undefined, vec!["custom_var", "another_custom"]);
 /// ```
 pub fn extract_undefined_variables(template: &str) -> Vec<String> {
-    let registered_identifiers = [
-        "absolute_code_path",
-        "source_tree",
-        "files",
-        "path",
-        "code",
-        "extension",
-        "no_codeblock",
-        "git_diff",
-        "git_diff_branch",
-        "git_log_branch",
-        // Handlebars syntax that looks like a variable
-        "this",
-    ];
-    let mut variables = Vec::new();
-    if let Ok(template) = Template::compile(template) {
-        collect_root_variables(&template, &mut variables);
-    }
-    variables.retain(|var| !registered_identifiers.contains(&var.as_str()));
+    let mut variables = extract_root_variables(template).unwrap_or_default();
+    variables.retain(|var| !BUILTIN_VARIABLES.iter().any(|(name, _)| var == name));
     variables
+}
+
+/// Returns bare root references, including built-ins, in source order with repetitions.
+///
+/// # Errors
+///
+/// Returns the Handlebars syntax error if the template cannot be compiled.
+pub fn extract_root_variables(template: &str) -> Result<Vec<String>, handlebars::TemplateError> {
+    let template = Template::compile(template)?;
+    let mut variables = Vec::new();
+    collect_root_variables(&template, &mut variables);
+    Ok(variables)
 }
 
 /// Collects the plain identifiers that are looked up in the root context.
@@ -161,6 +176,7 @@ fn collect_root_variables(template: &Template, variables: &mut Vec<String>) {
                 if tag.params.is_empty() && tag.hash.is_empty() =>
             {
                 if let Some(name) = tag.name.as_name()
+                    && name != "this"
                     && name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
                     && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
                 {

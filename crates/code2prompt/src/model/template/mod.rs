@@ -185,16 +185,10 @@ impl TemplateState {
             (content, selected_template.name.clone())
         };
 
-        // Update editor with new content
-        self.editor.content = content.clone();
         self.editor.current_template_name = template_name.clone();
-
-        // Create new TextArea with the content
         self.editor.editor = ratatui_textarea::TextArea::from(content.lines());
-
-        // Sync and validate
+        self.editor.template_variables.clear();
         self.editor.sync_content_from_textarea();
-        self.editor.validate_template();
         self.uses_automatic_template = false;
 
         Ok(template_name)

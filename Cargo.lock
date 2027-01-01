@@ -408,7 +408,6 @@ dependencies = [
  "dirs",
  "env_logger",
  "git2",
- "handlebars",
  "ignore",
  "indicatif",
  "inquire",

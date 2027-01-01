@@ -701,7 +701,6 @@ impl Model {
             Message::TemplateEditorInput(key) => {
                 let content_changed = self.template.editor.editor.input(key);
                 self.template.editor.sync_content_from_textarea();
-                self.template.editor.validate_template();
                 self.template.sync_variables_with_template();
                 if content_changed {
                     self.template.uses_automatic_template = false;

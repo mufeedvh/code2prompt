@@ -3,11 +3,8 @@
 //! This module contains the state and logic for the template editor component,
 //! including TextArea management, validation, and content synchronization.
 
-use anyhow::{Result, anyhow};
-use code2prompt_core::template::OutputFormat;
+use code2prompt_core::template::{OutputFormat, extract_root_variables};
 use ratatui_textarea::{CursorMove, TextArea};
-use regex::Regex;
-use std::collections::HashSet;
 
 /// State for the template editor component
 #[derive(Debug)]
@@ -82,35 +79,21 @@ impl EditorState {
         self.analyze_template_variables();
     }
 
-    /// Parse template content to extract all {{variable}} references
+    /// Validate the draft and keep the last valid variable list during incomplete edits.
     pub fn analyze_template_variables(&mut self) {
-        static TAG: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|| {
-            Regex::new(r"\{\{\s*(?:#each\s+(\w+)|(/each)|([a-zA-Z_]\w*))\s*\}\}").unwrap()
-        });
-        let mut found_vars = HashSet::new();
-        let mut scopes = Vec::new();
-        for cap in TAG.captures_iter(&self.content) {
-            if let Some(collection) = cap.get(1) {
-                scopes.push(collection.as_str());
-            } else if cap.get(2).is_some() {
-                scopes.pop();
-            } else if let Some(var) = cap.get(3) {
-                let name = var.as_str();
-                if matches!(name, "else" | "this")
-                    || (scopes.last() == Some(&"entities")
-                        && matches!(
-                            name,
-                            "name" | "kind" | "signature" | "start_line" | "end_line"
-                        ))
-                {
-                    continue;
-                }
-                found_vars.insert(name.to_owned());
+        match extract_root_variables(&self.content) {
+            Ok(mut variables) => {
+                variables.sort_unstable();
+                variables.dedup();
+                self.template_variables = variables;
+                self.is_valid = true;
+                self.validation_message.clear();
+            }
+            Err(error) => {
+                self.is_valid = false;
+                self.validation_message = error.to_string();
             }
         }
-
-        self.template_variables = found_vars.into_iter().collect();
-        self.template_variables.sort();
     }
 
     /// Get all variables found in the template
@@ -118,44 +101,9 @@ impl EditorState {
         &self.template_variables
     }
 
-    /// Validate template syntax with enhanced Handlebars checking
+    /// Refresh validation and variable state for the current content.
     pub fn validate_template(&mut self) {
-        // First check for balanced braces
-        let open_count = self.content.matches("{{").count();
-        let close_count = self.content.matches("}}").count();
-
-        if open_count != close_count {
-            self.is_valid = false;
-            self.validation_message = format!(
-                "Unbalanced braces: {} opening, {} closing",
-                open_count, close_count
-            );
-            return;
-        }
-
-        // Try to compile the template with Handlebars
-        match self.compile_template() {
-            Ok(_) => {
-                self.is_valid = true;
-                self.validation_message = String::new();
-            }
-            Err(e) => {
-                self.is_valid = false;
-                self.validation_message = format!("Template syntax error: {}", e);
-            }
-        }
-    }
-
-    /// Attempt to compile the template to check for syntax errors
-    fn compile_template(&self) -> Result<()> {
-        let mut handlebars = handlebars::Handlebars::new();
-        handlebars.set_strict_mode(false);
-
-        handlebars
-            .register_template_string("test", &self.content)
-            .map_err(|e| anyhow!("Failed to compile template: {}", e))?;
-
-        Ok(())
+        self.analyze_template_variables();
     }
 
     /// Get current template content

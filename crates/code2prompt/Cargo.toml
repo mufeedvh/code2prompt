@@ -41,7 +41,6 @@ git2 = { workspace = true }
 chrono = { workspace = true }
 dirs = { workspace = true }
 regex = { workspace = true }
-handlebars = { workspace = true }
 ignore = { workspace = true }
 tiktoken-rs = { workspace = true }
 

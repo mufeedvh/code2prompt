@@ -3,6 +3,7 @@
 //! This module contains the state and logic for managing template variables,
 //! including system variables, user-defined variables, and missing variables.
 
+use code2prompt_core::template::BUILTIN_VARIABLES;
 use std::collections::HashMap;
 
 /// Variable categories for display and management
@@ -51,70 +52,17 @@ impl Default for VariableState {
 impl VariableState {
     /// Get default system variables that are available from build_template_data
     fn get_default_system_variables() -> HashMap<String, String> {
-        let mut vars = HashMap::new();
-
-        // Main template variables from build_template_data()
-        vars.insert(
-            "absolute_code_path".to_string(),
-            "Path to the codebase directory".to_string(),
-        );
-        vars.insert(
-            "source_tree".to_string(),
-            "Directory tree structure".to_string(),
-        );
-        vars.insert(
-            "files".to_string(),
-            "Array of file objects with content".to_string(),
-        );
-        vars.insert(
-            "git_diff".to_string(),
-            "Git diff output (if enabled)".to_string(),
-        );
-        vars.insert(
-            "git_diff_branch".to_string(),
-            "Git diff between branches".to_string(),
-        );
-        vars.insert(
-            "git_log_branch".to_string(),
-            "Git log between branches".to_string(),
-        );
-
+        let variables = BUILTIN_VARIABLES.iter().copied();
         #[cfg(feature = "entity-map")]
-        for (key, label) in [
-            ("code_map", "Entity map"),
-            ("call_graph", "Call graph"),
-            ("import_graph", "Import graph"),
-        ] {
-            vars.insert(key.into(), format!("{label} (enable in Components)"));
-        }
+        let variables = variables.chain([
+            ("code_map", "Entity map (enable in Components)"),
+            ("call_graph", "Call graph (enable in Components)"),
+            ("import_graph", "Import graph (enable in Components)"),
+        ]);
 
-        // File object properties (used within {{#each files}} loops)
-        vars.insert(
-            "path".to_string(),
-            "File path (available in {{#each files}} context)".to_string(),
-        );
-        vars.insert(
-            "code".to_string(),
-            "File content (available in {{#each files}} context)".to_string(),
-        );
-        vars.insert(
-            "extension".to_string(),
-            "File extension (available in {{#each files}} context)".to_string(),
-        );
-        vars.insert(
-            "token_count".to_string(),
-            "Token count for file (available in {{#each files}} context)".to_string(),
-        );
-        vars.insert(
-            "metadata".to_string(),
-            "File metadata (available in {{#each files}} context)".to_string(),
-        );
-        vars.insert(
-            "mod_time".to_string(),
-            "File modification time (available in {{#each files}} context)".to_string(),
-        );
-
-        vars
+        variables
+            .map(|(name, description)| (name.to_owned(), description.to_owned()))
+            .collect()
     }
 
     /// Update missing variables based on template variables
