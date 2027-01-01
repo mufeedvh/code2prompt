@@ -1,8 +1,9 @@
 ---
 name: document-website
-description: Write or review Code2Prompt landing page content, write or translate Starlight documentation and maintain sidebar navigation.
+description: "Competence: Write or review Code2Prompt landing page content, write or translate Starlight documentation and maintain sidebar navigation."
 metadata:
-  internal: true
+  kind: "competence"
+  internal: "true"
 ---
 
 # Website content

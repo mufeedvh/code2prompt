@@ -1,11 +1,24 @@
 ---
 name: verify-mcp
-description: Check code2prompt-mcp protocol behavior, tool schemas, execution and structured responses.
+description: "Process: Check code2prompt-mcp protocol behavior, tool schemas, execution and structured responses."
 metadata:
-  internal: true
+  kind: "process"
+  internal: "true"
 ---
 
 # Verify MCP
+
+## Objective
+
+Determine whether affected MCP protocol behavior, tool schemas, execution
+and responses match the expected contract.
+
+## Required competences
+
+- `code2prompt-conventions`
+- `contribution-principles`
+
+## Procedure
 
 Run `cargo test --locked -p code2prompt-mcp --test mcp`.
 Use the existing rmcp client and fixtures in `tests/mcp/common/`.
@@ -22,3 +35,7 @@ Use the existing rmcp client and fixtures in `tests/mcp/common/`.
   with core behavior and affected tools.
 
 Finish with the shared Rust checks in `AGENTS.md`.
+
+## Completion
+
+Report the checks actually run and the behavior they established. State any relevant checks skipped and why. If a required environment or dependency is unavailable, stop that check and do not report it as passed.

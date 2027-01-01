@@ -1,8 +1,9 @@
 ---
 name: code2prompt-conventions
-description: Implement, refactor or review code2prompt features and tests across core, CLI/TUI, MCP, Python and the website.
+description: "Competence: Implement, refactor or review code2prompt features and tests across core, CLI/TUI, MCP, Python and the website."
 metadata:
-  internal: true
+  kind: "competence"
+  internal: "true"
 ---
 
 # Code2prompt conventions
