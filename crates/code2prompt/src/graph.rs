@@ -79,7 +79,7 @@ pub fn run(args: GraphArgs) -> Result<()> {
     use std::io::{self, Write};
 
     let base = load_config(args.quiet)?;
-    let config = selection_config(Some(&base), &args.selection).build()?;
+    let config = selection_config(Some(&base), &args.selection)?.build()?;
     let analysis = Code2PromptSession::new(config).analyze_graph()?;
     let view = match args.kind {
         Kind::Calls => analysis.calls(),

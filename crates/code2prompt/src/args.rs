@@ -72,8 +72,8 @@ pub struct Cli {
     #[clap(short, long)]
     pub diff: bool,
 
-    /// Retrieve git log between two branches
-    #[clap(long, value_name = "BRANCHES", num_args = 2, value_delimiter = ',')]
+    /// Retrieve git log between two branches, e.g. `main feature` or `main..feature`
+    #[clap(long, value_name = "BRANCHES", num_args = 1..=2)]
     pub git_log_branch: Option<Vec<String>>,
 
     /// Add line numbers to the source code
@@ -147,6 +147,35 @@ fn parse_serde<T: DeserializeOwned>(s: &str) -> Result<T> {
         .map_err(|e| anyhow!("Failed to parse value: {}", e))
 }
 
+/// Reads the branches of `flag`, given as `main feature` or as the range `main..feature`.
+pub fn parse_branches(
+    flag: &str,
+    values: &Option<Vec<String>>,
+) -> Result<Option<(String, String)>> {
+    let Some(values) = values else {
+        return Ok(None);
+    };
+    let branches = match values.as_slice() {
+        [range] => range.split_once(".."),
+        [from, to] => Some((from.as_str(), to.as_str())),
+        _ => None,
+    };
+    // Git allows neither `..` in a branch name nor a dot at its start.
+    branches
+        .filter(|(from, to)| {
+            [from, to]
+                .iter()
+                .all(|name| !name.is_empty() && !name.starts_with('.') && !name.contains(".."))
+        })
+        .map(|(from, to)| Some((from.to_string(), to.to_string())))
+        .ok_or_else(|| {
+            anyhow!(
+                "expected two branch names, e.g. `{flag} main feature` or `{flag} main..feature` \
+                 (a path goes before the option)"
+            )
+        })
+}
+
 #[derive(Debug, clap::Subcommand)]
 pub enum Command {
     /// Explore static calls or imports (requires the entity-map build feature)
@@ -167,8 +196,8 @@ pub struct SelectionArgs {
     #[clap(short = 'e', long = "exclude")]
     pub exclude: Vec<String>,
 
-    /// Generate git diff between two branches
-    #[clap(long, value_name = "BRANCHES", num_args = 2, value_delimiter = ',')]
+    /// Generate git diff between two branches, e.g. `main feature` or `main..feature`
+    #[clap(long, value_name = "BRANCHES", num_args = 1..=2)]
     pub git_diff_branch: Option<Vec<String>>,
 
     /// Follow symlinks
