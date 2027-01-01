@@ -133,6 +133,13 @@ fn gather_session_data(session: &mut Code2PromptSession, quiet: bool) -> Result<
         );
     }
 
+    if !quiet && session.data.files.as_ref().is_none_or(|files| files.is_empty()) {
+        eprintln!(
+            "{} The prompt contains no files. Check the path and the --include/--exclude patterns.",
+            "[!]".bold().yellow()
+        );
+    }
+
     Ok(())
 }
 
