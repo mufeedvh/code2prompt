@@ -221,10 +221,18 @@ fn emit_cli_results(
     // ~~~ Stdout Output ~~~
     let to_stdout = is_stdout_explicit || (!args.clipboard && !has_file_target && matches!(default_output, OutputDestination::Stdout));
     if to_stdout {
-        print!("{}", rendered.prompt);
-        std::io::stdout()
-            .flush()
-            .context("Failed to flush stdout")?;
+        if let Err(e) = write!(std::io::stdout(), "{}", rendered.prompt) {
+            if e.kind() == std::io::ErrorKind::BrokenPipe {
+                return Ok(());
+            }
+            return Err(e).context("Failed writing to stdout");
+        }
+        if let Err(e) = std::io::stdout().flush() {
+            if e.kind() == std::io::ErrorKind::BrokenPipe {
+                return Ok(());
+            }
+            return Err(e).context("Failed to flush stdout");
+        }
     }
 
     // ~~~ Clipboard Output ~~~
