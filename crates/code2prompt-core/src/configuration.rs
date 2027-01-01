@@ -61,8 +61,7 @@ pub struct Code2PromptConfig {
 
     /// If true, extract an entity-level code map (functions, classes, ...) for
     /// each file via sem-core, exposed to templates as `FileEntry.entities` and a
-    /// top-level `code_map`. Requires the `entity-map` build feature; without it
-    /// this flag has no effect.
+    /// top-level `code_map`. Requires the `entity-map` build feature.
     ///
     /// Default: `false`
     pub entity_map: bool,
@@ -186,11 +185,16 @@ impl Default for Code2PromptConfig {
 
 impl Code2PromptConfig {
     pub(crate) fn validate_features(&self) -> anyhow::Result<()> {
-        if self.compress && !cfg!(feature = "entity-map") {
-            anyhow::bail!(
-                "`compress` needs code2prompt built with the `entity-map` feature \
-                 (rebuild with `--features entity-map`)"
-            );
+        if cfg!(feature = "entity-map") {
+            return Ok(());
+        }
+        for (name, enabled) in [("entity_map", self.entity_map), ("compress", self.compress)] {
+            if enabled {
+                anyhow::bail!(
+                    "`{name}` needs code2prompt built with the `entity-map` feature \
+                     (rebuild with `--features entity-map`)"
+                );
+            }
         }
         Ok(())
     }

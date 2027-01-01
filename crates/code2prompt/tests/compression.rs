@@ -1,4 +1,4 @@
-//! CLI behaviour of `--compress`.
+//! CLI behaviour of `--compress` and `--entity-map`.
 
 mod common;
 
@@ -15,13 +15,11 @@ mod flag {
         let env = BasicTestEnv::new();
         fs::write(env.dir.path().join("calc.py"), CALC_PY).unwrap();
 
-        env.command()
-            .arg("--compress")
-            .assert()
-            .failure()
-            .stderr(contains(
+        for flag in ["--compress", "--entity-map"] {
+            env.command().arg(flag).assert().failure().stderr(contains(
                 "needs code2prompt built with the `entity-map` feature",
             ));
+        }
     }
 
     #[test]
