@@ -5,7 +5,10 @@
 //! comprehensive configuration options for file selection, output formatting,
 //! tokenization, and git integration.
 use anyhow::{Result, anyhow};
-use clap::{Parser, builder::ValueParser};
+use clap::{
+    Parser,
+    builder::{PossibleValue, PossibleValuesParser, TypedValueParser},
+};
 use code2prompt_core::{
     sort::FileSortMethod, template::OutputFormat, tokenizer::TokenFormat, tokenizer::TokenizerType,
 };
@@ -39,8 +42,7 @@ pub struct Cli {
     #[clap(
         short = 'F',
         long = "output-format",
-        value_name = "markdown, json, xml",
-        value_parser = ValueParser::new(parse_serde::<OutputFormat>)
+        value_parser = serde_values_parser::<OutputFormat, _>(["markdown", "json", "xml"])
     )]
     pub output_format: Option<OutputFormat>,
 
@@ -55,16 +57,20 @@ pub struct Cli {
     /// Token encoding to use for token count
     #[clap(
         long,
-        value_name = "cl100k, p50k, p50k_edit, r50k",
-        value_parser = ValueParser::new(parse_serde::<TokenizerType>),
+        value_parser = serde_values_parser::<TokenizerType, _>([
+            PossibleValue::new("o200k").alias("O200kBase"),
+            PossibleValue::new("cl100k").alias("Cl100kBase"),
+            PossibleValue::new("p50k").alias("P50kBase"),
+            PossibleValue::new("p50k_edit").alias("P50kEdit"),
+            PossibleValue::new("r50k").alias("R50kBase"),
+        ]),
     )]
     pub encoding: Option<TokenizerType>,
 
     /// Display the estimated token count of the generated prompt. Accepts a format: "raw" (machine parsable) or "format" (human readable)
     #[clap(
         long,
-        value_name = "raw,format",
-        value_parser = ValueParser::new(parse_serde::<TokenFormat>),
+        value_parser = serde_values_parser::<TokenFormat, _>(["raw", "format"]),
     )]
     pub token_format: Option<TokenFormat>,
 
@@ -111,8 +117,9 @@ pub struct Cli {
     /// Sort order for files
     #[clap(
         long,
-        value_name = "name_asc, name_desc, date_asc, date_desc",
-        value_parser = ValueParser::new(parse_serde::<FileSortMethod>),
+        value_parser = serde_values_parser::<FileSortMethod, _>([
+            "name_asc", "name_desc", "date_asc", "date_desc",
+        ]),
     )]
     pub sort: Option<FileSortMethod>,
 
@@ -141,10 +148,19 @@ pub struct Cli {
     pub clipboard_daemon: bool,
 }
 
-/// Helper function to parse serde deserializable enum from string inputs.
-fn parse_serde<T: DeserializeOwned>(s: &str) -> Result<T> {
-    serde_json::from_value(serde_json::Value::String(s.to_string()))
-        .map_err(|e| anyhow!("Failed to parse value: {}", e))
+/// Parses a serde enum from one of `values`, so clap lists exactly those
+/// values in help and in invalid-value errors instead of the enum's
+/// internal variant names. Hidden aliases stay accepted but unlisted.
+fn serde_values_parser<T, I>(values: I) -> impl TypedValueParser<Value = T>
+where
+    T: DeserializeOwned + Clone + Send + Sync + 'static,
+    I: IntoIterator,
+    I::Item: Into<PossibleValue>,
+{
+    PossibleValuesParser::new(values).try_map(|s| {
+        serde_json::from_value::<T>(serde_json::Value::String(s))
+            .map_err(|e| anyhow!("Failed to parse value: {}", e))
+    })
 }
 
 /// Reads the branches of `flag`, given as `main feature` or as the range `main..feature`.
@@ -215,4 +231,83 @@ pub struct SelectionArgs {
     /// Start with all files deselected
     #[clap(long)]
     pub deselected: bool,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn invalid_value_error(flag: &str) -> String {
+        Cli::try_parse_from(["code2prompt", ".", flag, "bogus"])
+            .unwrap_err()
+            .to_string()
+    }
+
+    #[test]
+    fn invalid_encoding_lists_usable_values() {
+        let error = invalid_value_error("--encoding");
+        assert!(
+            error.contains("[possible values: o200k, cl100k, p50k, p50k_edit, r50k]"),
+            "{error}"
+        );
+        for internal in [
+            "O200kBase",
+            "Cl100kBase",
+            "P50kBase",
+            "P50kEdit",
+            "R50kBase",
+        ] {
+            assert!(!error.contains(internal), "{error}");
+        }
+    }
+
+    #[test]
+    fn invalid_enum_flags_list_usable_values() {
+        for (flag, values) in [
+            ("--output-format", "[possible values: markdown, json, xml]"),
+            (
+                "--sort",
+                "[possible values: name_asc, name_desc, date_asc, date_desc]",
+            ),
+            ("--token-format", "[possible values: raw, format]"),
+        ] {
+            let error = invalid_value_error(flag);
+            assert!(error.contains(values), "{flag}: {error}");
+        }
+    }
+
+    #[test]
+    fn documented_values_parse() {
+        for (flag, values) in [
+            (
+                "--encoding",
+                &["o200k", "cl100k", "p50k", "p50k_edit", "r50k"][..],
+            ),
+            ("--output-format", &["markdown", "json", "xml"][..]),
+            (
+                "--sort",
+                &["name_asc", "name_desc", "date_asc", "date_desc"][..],
+            ),
+            ("--token-format", &["raw", "format"][..]),
+        ] {
+            for value in values {
+                Cli::try_parse_from(["code2prompt", ".", flag, value])
+                    .unwrap_or_else(|error| panic!("{flag} {value}: {error}"));
+            }
+        }
+    }
+
+    #[test]
+    fn internal_encoding_names_still_parse() {
+        for (name, expected) in [
+            ("O200kBase", TokenizerType::O200kBase),
+            ("Cl100kBase", TokenizerType::Cl100kBase),
+            ("P50kBase", TokenizerType::P50kBase),
+            ("P50kEdit", TokenizerType::P50kEdit),
+            ("R50kBase", TokenizerType::R50kBase),
+        ] {
+            let cli = Cli::try_parse_from(["code2prompt", ".", "--encoding", name]).unwrap();
+            assert_eq!(cli.encoding, Some(expected), "{name}");
+        }
+    }
 }
