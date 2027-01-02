@@ -18,7 +18,7 @@ use code2prompt_core::session::{Code2PromptSession, RenderedPrompt};
 use code2prompt_core::template::write_to_file;
 use colored::*;
 use indicatif::{ProgressBar, ProgressStyle};
-use log::{debug, error, info};
+use log::{debug, info};
 use std::io::Write;
 use tui::run_tui;
 
@@ -47,10 +47,7 @@ async fn main() -> Result<()> {
     // ~~~ TUI or CLI Mode ~~~
     if args.tui {
         // ~~~ Build Session for TUI ~~~
-        let session = config::build_session(None, &args, args.tui).unwrap_or_else(|e| {
-            error!("Failed to create session: {}", e);
-            std::process::exit(1);
-        });
+        let session = config::build_session(None, &args, args.tui)?;
         run_tui(session).await
     } else {
         run_cli(args)

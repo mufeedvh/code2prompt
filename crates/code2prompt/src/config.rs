@@ -13,7 +13,7 @@ use code2prompt_core::{
     tokenizer::TokenizerType,
 };
 use inquire::Text;
-use log::error;
+use log::debug;
 use std::path::PathBuf;
 
 use crate::{
@@ -127,10 +127,7 @@ pub fn build_session(
 
     // Template: CLI overrides config
     let (template_str, template_name) = if args.template.is_some() {
-        parse_template(&args.template).map_err(|e| {
-            error!("Failed to parse template: {}", e);
-            e
-        })?
+        parse_template(&args.template).inspect_err(|e| debug!("Failed to parse template: {e:#}"))?
     } else if let Some(c) = cfg {
         (
             c.template_str.clone().unwrap_or_default(),
@@ -208,8 +205,9 @@ pub fn parse_branch_argument(branch_arg: &Option<Vec<String>>) -> Option<(String
 pub fn parse_template(template_arg: &Option<PathBuf>) -> Result<(String, String)> {
     match template_arg {
         Some(path) => {
-            let template_str =
-                std::fs::read_to_string(path).context("Failed to load custom template file")?;
+            let template_str = std::fs::read_to_string(path).with_context(|| {
+                format!("Failed to load custom template file {}", path.display())
+            })?;
             Ok((template_str, "custom".to_string()))
         }
         None => Ok(("".to_string(), "default".to_string())),
