@@ -204,7 +204,7 @@ pub struct SelectionArgs {
     #[clap(short = 'L', long)]
     pub follow_symlinks: bool,
 
-    /// Include hidden directories and files
+    /// Include hidden directories and files (excludes .git unless explicitly targeted)
     #[clap(long)]
     pub hidden: bool,
 

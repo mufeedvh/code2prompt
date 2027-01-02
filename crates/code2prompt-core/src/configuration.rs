@@ -73,7 +73,7 @@ pub struct Code2PromptConfig {
     /// Default: `false`
     pub compress: bool,
 
-    /// Include hidden files and directories in processing.
+    /// Include hidden files and directories in processing (excludes `.git` unless explicitly targeted).
     /// 
     /// Default: `false`
     pub hidden: bool,

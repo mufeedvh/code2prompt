@@ -5,9 +5,24 @@
 
 use crate::model::DisplayFileNode;
 use anyhow::Result;
+use code2prompt_core::configuration::Code2PromptConfig;
+use code2prompt_core::path::allows_git_dir;
 use code2prompt_core::session::Code2PromptSession;
 use regex::Regex;
+use std::ffi::OsStr;
 use std::path::Path;
+
+pub(crate) fn directory_walker(dir: &Path, config: &Code2PromptConfig) -> ignore::Walk {
+    let mut builder = ignore::WalkBuilder::new(dir);
+    builder
+        .max_depth(Some(1))
+        .git_ignore(!config.no_ignore)
+        .hidden(!config.hidden);
+    if !allows_git_dir(&config.path, &config.include_patterns) {
+        builder.filter_entry(|entry| entry.depth() == 0 || entry.file_name() != OsStr::new(".git"));
+    }
+    builder.build()
+}
 
 /// Build hierarchical file tree from session using traverse_directory with SelectionEngine
 pub fn build_file_tree_from_session(
@@ -15,13 +30,7 @@ pub fn build_file_tree_from_session(
 ) -> Result<Vec<DisplayFileNode>> {
     let mut root_nodes = Vec::new();
 
-    // Build root level nodes using ignore crate to respect gitignore
-    use ignore::WalkBuilder;
-    let walker = WalkBuilder::new(&session.config.path)
-        .max_depth(Some(1))
-        .git_ignore(!session.config.no_ignore) // Respect the no_ignore flag
-        .hidden(!session.config.hidden) // Also respect the hidden flag for consistency
-        .build();
+    let walker = directory_walker(&session.config.path, &session.config);
 
     for entry in walker {
         let entry = entry?;
@@ -79,8 +88,20 @@ pub(crate) fn directory_contains_selected_files(
     dir_path: &Path,
     session: &mut Code2PromptSession,
 ) -> bool {
+    let allow_git = allows_git_dir(&session.config.path, &session.config.include_patterns);
+    directory_contains_selected_files_inner(dir_path, session, allow_git)
+}
+
+fn directory_contains_selected_files_inner(
+    dir_path: &Path,
+    session: &mut Code2PromptSession,
+    allow_git: bool,
+) -> bool {
     if let Ok(entries) = std::fs::read_dir(dir_path) {
         for entry in entries.flatten() {
+            if !allow_git && entry.file_name() == OsStr::new(".git") {
+                continue;
+            }
             let path = entry.path();
             let relative_path = if let Ok(rel) = path.strip_prefix(&session.config.path) {
                 rel
@@ -93,7 +114,7 @@ pub(crate) fn directory_contains_selected_files(
             }
 
             // Recursively check subdirectories
-            if path.is_dir() && directory_contains_selected_files(&path, session) {
+            if path.is_dir() && directory_contains_selected_files_inner(&path, session, allow_git) {
                 return true;
             }
         }
@@ -295,13 +316,7 @@ fn get_children_for_search(
     // Load children on the fly without mutating the original tree
     let mut children: Vec<DisplayFileNode> = Vec::new();
 
-    // Use ignore crate to respect gitignore
-    use ignore::WalkBuilder;
-    let walker = WalkBuilder::new(&node.path)
-        .max_depth(Some(1))
-        .git_ignore(!session.config.no_ignore) // Respect the no_ignore flag
-        .hidden(!session.config.hidden) // Also respect the hidden flag for consistency
-        .build();
+    let walker = directory_walker(&node.path, &session.config);
 
     for entry in walker.flatten() {
         let path = entry.path();
