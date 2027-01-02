@@ -198,3 +198,24 @@ fn test_template_command_creation(template_test_env: TemplateTestEnv) {
         "Output file should exist after command execution"
     );
 }
+
+// ~~~ Template Load Failure ~~~
+#[rstest]
+#[case::cli(&[])]
+#[case::tui(&["--tui"])]
+fn reports_a_missing_template_once(template_test_env: TemplateTestEnv, #[case] args: &[&str]) {
+    let template = template_test_env.dir.path().join("missing.hbs");
+    assert_cmd::cargo::cargo_bin_cmd!("code2prompt")
+        .current_dir(template_test_env.dir.path())
+        .env_remove("RUST_LOG")
+        .args([".", "--quiet", "--template"])
+        .arg(&template)
+        .args(args)
+        .assert()
+        .failure()
+        .stderr(starts_with(format!(
+            "Error: Failed to load custom template file {}\n",
+            template.display()
+        )))
+        .stderr(contains("Failed to load custom template file").count(1));
+}
