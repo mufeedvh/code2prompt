@@ -34,9 +34,9 @@ impl FileProcessor for DefaultTextProcessor {
     }
 }
 
-/// Borrows valid UTF-8 and decodes other encodings like [`DefaultTextProcessor`].
+/// Borrows valid UTF-8 (stripping any leading UTF-8 BOM) and decodes other encodings like [`DefaultTextProcessor`].
 pub(super) fn decode_text<'a>(content: &'a [u8], path: &Path) -> Result<Cow<'a, str>> {
-    match std::str::from_utf8(content) {
+    match std::str::from_utf8(crate::util::strip_utf8_bom(content)) {
         Ok(text) => Ok(Cow::Borrowed(text)),
         Err(_) => DefaultTextProcessor.process(content, path).map(Cow::Owned),
     }
