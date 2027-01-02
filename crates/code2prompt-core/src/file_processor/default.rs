@@ -7,6 +7,7 @@
 use super::FileProcessor;
 use anyhow::Result;
 use chardetng::{EncodingDetector, Iso2022JpDetection, Utf8Detection};
+use std::borrow::Cow;
 use std::path::Path;
 
 /// Default processor that converts bytes to UTF-8 string.
@@ -30,5 +31,13 @@ impl FileProcessor for DefaultTextProcessor {
             std::borrow::Cow::Owned(s) => Ok(s),
             std::borrow::Cow::Borrowed(s) => Ok(s.to_string()),
         }
+    }
+}
+
+/// Borrows valid UTF-8 and decodes other encodings like [`DefaultTextProcessor`].
+pub(super) fn decode_text<'a>(content: &'a [u8], path: &Path) -> Result<Cow<'a, str>> {
+    match std::str::from_utf8(content) {
+        Ok(text) => Ok(Cow::Borrowed(text)),
+        Err(_) => DefaultTextProcessor.process(content, path).map(Cow::Owned),
     }
 }

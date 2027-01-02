@@ -50,3 +50,16 @@ fn malformed_fallback() {
     // Should fallback to raw text
     assert!(result.contains("not a valid csv file"));
 }
+
+#[test]
+fn non_utf8_content() {
+    // "Zürich" and "Köln" in Windows-1252, the encoding Excel uses for "CSV" in Western Europe
+    let content = b"name,city\nAlice,Z\xFCrich\nBob,K\xF6ln\nCarol,Paris\n";
+    let result = CsvProcessor
+        .process(content, &PathBuf::from("test.csv"))
+        .unwrap();
+
+    assert!(result.contains("Headers: name, city"), "got: {result}");
+    assert!(result.contains("Sample: \"Alice\", \"Zürich\""));
+    assert!(result.contains("[2 more rows omitted]"));
+}
