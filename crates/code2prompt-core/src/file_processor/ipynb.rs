@@ -8,7 +8,7 @@
 //!
 //! This provides LLMs with notebook structure context without overwhelming them with all cells.
 
-use super::{DefaultTextProcessor, FileProcessor, IpynbProcessorConfig};
+use super::{DefaultTextProcessor, FileProcessor, IpynbProcessorConfig, default::decode_text};
 use crate::util::markdown_code_fence;
 use anyhow::{Context, Result};
 use serde_json::Value;
@@ -97,10 +97,12 @@ impl JupyterNotebookProcessor {
 }
 
 impl FileProcessor for JupyterNotebookProcessor {
-    fn process(&self, content: &[u8], _path: &Path) -> Result<String> {
+    fn process(&self, content: &[u8], path: &Path) -> Result<String> {
+        let text = decode_text(content, path)?;
+
         // Parse notebook JSON
         let notebook: Value =
-            serde_json::from_slice(content).context("Failed to parse .ipynb file as JSON")?;
+            serde_json::from_str(&text).context("Failed to parse .ipynb file as JSON")?;
 
         // Extract cells array
         let cells = notebook

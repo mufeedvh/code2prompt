@@ -216,3 +216,52 @@ fn code_fences_enclose_backticks(#[case] source: &str, #[case] fence: &str) {
         "{result}"
     );
 }
+
+#[test]
+fn non_utf8_gb2312_content() {
+    let processor = JupyterNotebookProcessor::default();
+    let mut bytes = Vec::new();
+    // Build a notebook with a GB2312 value ("你好" = 0xC4E3 0xBAC3) repeated
+    // so chardetng detects the legacy encoding reliably.
+    bytes.extend_from_slice(b"{\"cells\":[{\"cell_type\":\"code\",\"source\":\"print('");
+    for _ in 0..25 {
+        bytes.extend_from_slice(&[0xC4, 0xE3, 0xBA, 0xC3]);
+    }
+    bytes.extend_from_slice(b"')\"}]}");
+
+    let result = processor
+        .process(&bytes, &PathBuf::from("notebook.ipynb"))
+        .unwrap();
+
+    assert!(
+        result.contains("你好你好"),
+        "Expected decoded GB2312 text in: {result}"
+    );
+    assert!(result.contains("Code Cell #1:"));
+
+    // Full traversal drops non-UTF-8 files whose processed output contains U+FFFD.
+    let temp_dir = tempfile::TempDir::new().unwrap();
+    std::fs::write(temp_dir.path().join("notebook.ipynb"), &bytes).unwrap();
+    let config = code2prompt_core::configuration::Code2PromptConfig::builder()
+        .path(temp_dir.path().to_path_buf())
+        .build()
+        .unwrap();
+    let (_, files) = code2prompt_core::path::traverse_directory(&config, None).unwrap();
+    assert_eq!(
+        files.len(),
+        1,
+        "non-UTF-8 .ipynb file should not be dropped"
+    );
+    assert!(files[0].code.contains("你好你好"));
+}
+
+#[test]
+fn utf8_with_bom() {
+    let content = "\u{feff}{\"cells\":[{\"cell_type\":\"code\",\"source\":\"print('café')\"}]}";
+    let result = JupyterNotebookProcessor::default()
+        .process(content.as_bytes(), &PathBuf::from("bom.ipynb"))
+        .unwrap();
+
+    assert!(result.contains("Code Cell #1:"));
+    assert!(result.contains("print('café')"));
+}
