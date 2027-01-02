@@ -408,3 +408,51 @@ fn test_stdout_closed_by_reader_exits_without_a_panic(stdout_test_env: StdoutTes
     assert!(!stderr.contains("panicked"), "stderr: {stderr}");
     assert!(!stderr.contains("Broken pipe"), "stderr: {stderr}");
 }
+
+#[rstest]
+#[case("markdown")]
+#[case("xml")]
+#[case("json")]
+fn tsv_schema_preserves_source_text(#[case] format: &str) {
+    let dir = tempfile::tempdir().unwrap();
+    let home = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("source.tsv"),
+        "CSV Schema\tcategory\nCSV Schema detector\tCSV Schema CSV Schema\nomitted\trow\n",
+    )
+    .unwrap();
+
+    let output = assert_cmd::cargo::cargo_bin_cmd!("code2prompt")
+        .current_dir(dir.path())
+        .env("HOME", home.path())
+        .env("USERPROFILE", home.path())
+        .env("XDG_CONFIG_HOME", home.path())
+        .arg(dir.path())
+        .args([
+            "--quiet",
+            "--no-clipboard",
+            "--output-file",
+            "-",
+            "--output-format",
+            format,
+        ])
+        .assert()
+        .success();
+
+    let stdout = std::str::from_utf8(&output.get_output().stdout).unwrap();
+    let json;
+    let prompt = if format == "json" {
+        json = serde_json::from_str::<serde_json::Value>(stdout).unwrap();
+        json["prompt"].as_str().unwrap()
+    } else {
+        stdout
+    };
+
+    assert!(prompt.contains("TSV Schema (1 sample row):"), "{prompt}");
+    assert!(prompt.contains("Headers: CSV Schema, category"), "{prompt}");
+    assert!(
+        prompt.contains("Sample: \"CSV Schema detector\", \"CSV Schema CSV Schema\""),
+        "{prompt}"
+    );
+    assert!(prompt.contains("[1 more rows omitted]"), "{prompt}");
+}

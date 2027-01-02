@@ -41,6 +41,32 @@ fn empty() {
 }
 
 #[test]
+fn preserves_schema_words_in_headers_and_values() {
+    let content =
+        b"\"CSV Schema\"\tcategory\nCSV Schema detector\tCSV Schema CSV Schema\nomitted\trow\n";
+    let result = TsvProcessor
+        .process(content, &PathBuf::from("test.tsv"))
+        .unwrap();
+
+    assert_eq!(
+        result,
+        "TSV Schema (1 sample row):\nHeaders: CSV Schema, category\nSample: \"CSV Schema detector\", \"CSV Schema CSV Schema\"\n... [1 more rows omitted]\n"
+    );
+}
+
+#[test]
+fn preserves_schema_words_in_header_only_file() {
+    let result = TsvProcessor
+        .process(b"CSV Schema\n", &PathBuf::from("test.tsv"))
+        .unwrap();
+
+    assert_eq!(
+        result,
+        "TSV Schema (1 sample row):\nHeaders: CSV Schema\n(No data rows found)\n"
+    );
+}
+
+#[test]
 fn non_utf8_content() {
     let content = b"name\tcity\nAlice\tZ\xFCrich\nBob\tK\xF6ln\nCarol\tParis\n";
     let result = TsvProcessor

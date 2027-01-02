@@ -57,7 +57,8 @@ impl CsvProcessor {
             .context("Failed to read first data row")?;
 
         let mut output = String::new();
-        output.push_str("CSV Schema (1 sample row):\n");
+        let schema = if delimiter == b'\t' { "TSV" } else { "CSV" };
+        output.push_str(&format!("{schema} Schema (1 sample row):\n"));
         output.push_str(&format!("Headers: {}\n", headers.join(", ")));
 
         if let Some(row) = first_row {
