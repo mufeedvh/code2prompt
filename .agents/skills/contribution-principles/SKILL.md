@@ -1,8 +1,9 @@
 ---
-name: contribute
-description: Implement fixes, features and refactors in code2prompt. Define behavioral expectations and prevent regressions.
+name: contribution-principles
+description: "Competence: Implement fixes, features and refactors in code2prompt. Define behavioral expectations and prevent regressions."
 metadata:
-  internal: true
+  kind: "competence"
+  internal: "true"
 ---
 
 # Contributing to code2prompt

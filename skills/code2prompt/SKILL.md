@@ -1,6 +1,8 @@
 ---
 name: code2prompt
-description: Install or use code2prompt to explore a repository, locate implementations with entity maps, and gather source and tests for changes or reviews.
+description: "Install or use code2prompt to explore a repository, locate implementations with entity maps, and gather source and tests for changes or reviews."
+metadata:
+  kind: "competence"
 ---
 
 # Code2Prompt

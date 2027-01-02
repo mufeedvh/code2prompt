@@ -1,8 +1,9 @@
 ---
 name: document-code
-description: Maintain code2prompt API documentation, source comments, READMEs, examples and installation instructions outside the website.
+description: "Competence: Maintain code2prompt API documentation, source comments, READMEs, examples and installation instructions outside the website."
 metadata:
-  internal: true
+  kind: "competence"
+  internal: "true"
 ---
 
 # Code documentation

@@ -6,10 +6,9 @@
 //!
 //! This provides sufficient context for LLMs without including thousands of lines.
 
-use super::{DefaultTextProcessor, FileProcessor};
+use super::{DefaultTextProcessor, FileProcessor, default::decode_text};
 use anyhow::{Context, Result};
 use serde_json::Value;
-use std::borrow::Cow;
 use std::path::Path;
 
 /// JSONL processor that extracts schema and one sample line.
@@ -17,11 +16,8 @@ pub struct JsonLinesProcessor;
 
 impl FileProcessor for JsonLinesProcessor {
     fn process(&self, content: &[u8], path: &Path) -> Result<String> {
-        let text = match std::str::from_utf8(content) {
-            Ok(text) => Cow::Borrowed(text.strip_prefix('\u{feff}').unwrap_or(text)),
-            Err(_) => Cow::Owned(DefaultTextProcessor.process(content, path)?),
-        };
-        let mut lines = text.lines();
+        let text = decode_text(content, path)?;
+        let mut lines = text.strip_prefix('\u{feff}').unwrap_or(&text).lines();
 
         // Get first line
         let first_line = match lines.next() {

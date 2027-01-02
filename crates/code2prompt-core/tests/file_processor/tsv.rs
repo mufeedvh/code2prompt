@@ -65,3 +65,15 @@ fn preserves_schema_words_in_header_only_file() {
         "TSV Schema (1 sample row):\nHeaders: CSV Schema\n(No data rows found)\n"
     );
 }
+
+#[test]
+fn non_utf8_content() {
+    let content = b"name\tcity\nAlice\tZ\xFCrich\nBob\tK\xF6ln\nCarol\tParis\n";
+    let result = TsvProcessor
+        .process(content, &PathBuf::from("test.tsv"))
+        .unwrap();
+
+    assert!(result.contains("TSV Schema"), "got: {result}");
+    assert!(result.contains("Sample: \"Alice\", \"Zürich\""));
+    assert!(result.contains("[2 more rows omitted]"));
+}

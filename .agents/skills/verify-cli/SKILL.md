@@ -1,11 +1,24 @@
 ---
 name: verify-cli
-description: Check code2prompt flags, configuration precedence, output routing and TUI behavior.
+description: "Process: Check code2prompt flags, configuration precedence, output routing and TUI behavior."
 metadata:
-  internal: true
+  kind: "process"
+  internal: "true"
 ---
 
 # Verify CLI and TUI
+
+## Objective
+
+Determine whether affected CLI and TUI behavior matches the expected
+contract for flags, configuration, output and interaction.
+
+## Required competences
+
+- `code2prompt-conventions`
+- `contribution-principles`
+
+## Procedure
 
 Extend the relevant target in `crates/code2prompt/tests/` using `tests/common/`.
 Run `cargo test --locked -p code2prompt --test <target>` from the root.
@@ -25,3 +38,7 @@ Run `cargo test --locked -p code2prompt --test <target>` from the root.
   Changes confined to noninteractive CLI output need no TUI shortcuts.
 
 Finish with the shared Rust checks in `AGENTS.md`.
+
+## Completion
+
+Report the checks actually run and the behavior they established. State any relevant checks skipped and why. If a required environment or dependency is unavailable, stop that check and do not report it as passed.
