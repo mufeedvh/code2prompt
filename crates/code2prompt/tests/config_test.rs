@@ -457,3 +457,32 @@ fn test_cli_warns_on_stderr_when_oversized_files_skipped_unless_quiet() {
         .stdout(contains("12345").not())
         .stderr(contains("Skipped").not());
 }
+
+#[test]
+fn file_default_requires_an_output_path() {
+    let dir = TempDir::new().unwrap();
+    fs::write(dir.path().join(".c2pconfig"), "default_output = \"file\"\n").unwrap();
+    fs::write(dir.path().join("note.txt"), "sample content").unwrap();
+
+    assert_cmd::cargo::cargo_bin_cmd!("code2prompt")
+        .current_dir(dir.path())
+        .arg(".")
+        .assert()
+        .failure()
+        .stderr(contains("-O FILE"));
+
+    assert_cmd::cargo::cargo_bin_cmd!("code2prompt")
+        .current_dir(dir.path())
+        .args([".", "-O", "-"])
+        .assert()
+        .success()
+        .stdout(contains("sample content"));
+
+    assert_cmd::cargo::cargo_bin_cmd!("code2prompt")
+        .current_dir(dir.path())
+        .args([".", "-O", "prompt.md"])
+        .assert()
+        .success();
+    let prompt = fs::read_to_string(dir.path().join("prompt.md")).unwrap();
+    assert!(prompt.contains("sample content"));
+}
